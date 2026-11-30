@@ -261,6 +261,35 @@ html:not([lang]) .lang-en{display:none !important}
 .data-table tr.row-cc-card:hover td{background:linear-gradient(90deg,rgba(123,104,238,.13),rgba(123,104,238,.04) 80%)!important}
 .table-scroll{overflow-x:auto;max-height:500px;overflow-y:auto}
 
+/* ── KhFilter: Excel-style per-column sort + filter (reusable across tables) ── */
+.data-table thead th.kh{cursor:pointer;user-select:none;position:sticky;top:0;z-index:2}
+.data-table thead th.kh:hover{background:rgba(123,104,238,.08)}
+.data-table thead th.kh.srt{color:#a898ff}
+.data-table thead th.kh.flt{background:rgba(123,104,238,.12)}
+.data-table thead th.kh .ar{display:inline-block;font-size:9px;margin:0 3px;color:#a898ff}
+.data-table thead th.kh .kh-fn{display:inline-block;font-size:10px;opacity:.6;margin-inline-start:3px}
+.data-table thead th.kh.flt .kh-fn{opacity:1;color:#a898ff}
+.k-fmenu{display:none;position:fixed;width:260px;max-height:420px;background:var(--card-bg);border:1px solid var(--card-brd);border-radius:11px;box-shadow:0 14px 42px rgba(0,0,0,.42);padding:9px;z-index:9000;overflow:hidden;font-family:'Tajawal',sans-serif}
+.kfm-srt{display:flex;gap:6px;margin-bottom:7px}
+.kfm-srt button{flex:1;padding:5px 7px;border-radius:7px;border:1px solid var(--brd2);background:var(--bg3);color:var(--tx);font-size:11px;font-weight:700;cursor:pointer}
+.kfm-srt button:hover{border-color:#7b68ee;color:#a898ff}
+.kfm-srch{width:100%;margin-bottom:7px;padding:6px 9px;font-size:12px}
+.kfm-it{display:flex;align-items:center;gap:7px;padding:4px 6px;border-radius:6px;cursor:pointer;font-size:11.5px}
+.kfm-it:hover{background:rgba(123,104,238,.08)}
+.kfm-it input{margin:0;flex-shrink:0}
+.kfm-it span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kfm-all{border-bottom:1px solid var(--brd1);padding-bottom:7px;margin-bottom:4px;font-weight:800}
+.kfm-list{max-height:220px;overflow-y:auto;margin-bottom:7px;padding-inline-end:3px}
+.kfm-list::-webkit-scrollbar{width:6px}
+.kfm-list::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:3px}
+.kfm-note{color:var(--mu);font-size:10px;padding:5px;text-align:center}
+.kfm-act{display:flex;gap:6px;padding-top:7px;border-top:1px solid var(--brd1)}
+.kfm-ok,.kfm-cl{flex:1;padding:7px;border-radius:7px;border:0;font-weight:800;font-size:11.5px;cursor:pointer}
+.kfm-ok{background:linear-gradient(135deg,#7b68ee,#5f4bc4);color:#fff}
+.kfm-ok:hover{filter:brightness(1.08)}
+.kfm-cl{background:var(--bg3);color:var(--mu);border:1px solid var(--brd2)}
+.kfm-cl:hover{color:var(--re);border-color:rgba(224,80,80,.3)}
+
 /* ── Forms ── */
 .form-group{margin-bottom:14px}
 .form-label{display:block;font-size:10px;color:var(--mu);text-transform:uppercase;
@@ -1410,6 +1439,278 @@ const fmtK = n => {
 };
 // Expose globally so per-page scripts (cards search/modified, etc.) can use them.
 try { window.fmt = fmt; window.fmtK = fmtK; window.esc = esc; } catch(e){}
+
+// ══════════════════════════════════════════════════════════════
+// KhFilter — reusable Excel-style per-column sort + filter dropdown.
+// Register once per table with `KhFilter.enable({ns, thead, source, onRender,
+// columns, sortKey, sortDir, labels})`; then inside your body renderer call
+// `KhFilter.apply(ns, rows)` to receive the filtered + sorted subset to display.
+// The thead is drawn by KhFilter itself; you only render tbody rows.
+// One shared dropdown DOM; only one open at a time.
+// ══════════════════════════════════════════════════════════════
+(function(){
+  'use strict';
+  var _regs = {};   // ns -> instance state
+  var _open = null; // currently open ns
+
+  function _escHtml(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+  function _getVal(col, row){
+    if (typeof col.value === 'function') { try { return col.value(row); } catch(e){ return ''; } }
+    return row ? row[col.key] : '';
+  }
+  function _getLabel(col, row){
+    if (typeof col.label_of === 'function') { try { return col.label_of(row); } catch(e){} }
+    var v = _getVal(col, row);
+    if (v === null || v === undefined || v === '') return '(—)';
+    return String(v);
+  }
+
+  function _ensureMenu(){
+    var m = document.getElementById('khf-fmenu');
+    if (!m){
+      m = document.createElement('div');
+      m.id = 'khf-fmenu'; m.className = 'k-fmenu';
+      document.body.appendChild(m);
+      document.addEventListener('click', function(ev){
+        if (m.style.display === 'block' && !m.contains(ev.target)) { m.style.display = 'none'; _open = null; }
+      });
+      window.addEventListener('resize', function(){ m.style.display = 'none'; _open = null; });
+      window.addEventListener('scroll', function(){ m.style.display = 'none'; _open = null; }, true);
+    }
+    return m;
+  }
+
+  function _position(m, anchor){
+    if (!m || !anchor) return;
+    var r = anchor.getBoundingClientRect(), w = m.offsetWidth || 260;
+    var isRtl = (document.documentElement.getAttribute('dir') || '').toLowerCase() === 'rtl'
+      || (document.body && getComputedStyle(document.body).direction === 'rtl');
+    var left = isRtl ? Math.max(8, r.left) : Math.min(Math.max(8, r.right - w), window.innerWidth - w - 8);
+    left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
+    var top = Math.min(r.bottom + 4, window.innerHeight - (m.offsetHeight || 300) - 8);
+    m.style.left = left + 'px';
+    m.style.top  = Math.max(8, top) + 'px';
+  }
+
+  function _applyFilterSort(inst, rows){
+    var out = Array.isArray(rows) ? rows.slice() : [];
+    // Column filters
+    var active = Object.keys(inst.filters);
+    if (active.length){
+      out = out.filter(function(r){
+        for (var i = 0; i < active.length; i++){
+          var key = active[i];
+          var col = inst.colByKey[key];
+          if (!col) continue;
+          var set = inst.filters[key];
+          if (!set || !set.length) continue;
+          var v = _getVal(col, r);
+          var k = (v === '' || v == null) ? '__blank__' : String(v);
+          if (set.indexOf(k) < 0) return false;
+        }
+        return true;
+      });
+    }
+    // Sort
+    if (inst.sortKey){
+      var col = inst.colByKey[inst.sortKey];
+      if (col){
+        var dir = inst.sortDir === 'asc' ? 1 : -1;
+        var isNum = !!col.numeric;
+        out.sort(function(a, b){
+          var av = _getVal(col, a), bv = _getVal(col, b);
+          if (isNum){
+            var an = parseFloat(av) || 0, bn = parseFloat(bv) || 0;
+            return (an - bn) * dir;
+          }
+          return String(av == null ? '' : av).localeCompare(String(bv == null ? '' : bv), undefined, {numeric:true}) * dir;
+        });
+      }
+    }
+    return out;
+  }
+
+  function _renderThead(inst){
+    var el = inst.thead; if (!el) return;
+    el.innerHTML = inst.columns.map(function(c){
+      var sortable = c.sortable !== false;
+      var filterable = c.filterable !== false;
+      if (!sortable && !filterable){
+        return '<th>' + _escHtml(c.label || c.key) + '</th>';
+      }
+      var sorted  = inst.sortKey === c.key;
+      var filtered= !!(inst.filters[c.key] && inst.filters[c.key].length);
+      var arrow   = sorted ? (inst.sortDir === 'asc' ? '▲' : '▼') : '';
+      var funnel  = filtered ? '🔽' : (filterable ? '▾' : '');
+      return '<th class="kh' + (sorted ? ' srt' : '') + (filtered ? ' flt' : '') + '" '
+        + 'data-khf-ns="' + _escHtml(inst.ns) + '" '
+        + 'data-khf-col="' + _escHtml(c.key) + '" '
+        + 'title="' + (inst.labels.sort || 'Sort &amp; filter') + '" '
+        + 'onclick="window.KhFilter._open(event)">'
+        + '<span>' + _escHtml(c.label || c.key) + '</span>'
+        + (arrow ? ' <span class="ar">' + arrow + '</span>' : '')
+        + (funnel ? ' <span class="kh-fn">' + funnel + '</span>' : '')
+        + '</th>';
+    }).join('');
+  }
+
+  function _buildShell(inst, col, filterable){
+    var L = inst.labels;
+    var m = _ensureMenu();
+    var h = '<div class="kfm-srt">'
+          + '<button type="button" onclick="window.KhFilter._sort(\'asc\')">▲ ' + _escHtml(L.asc) + '</button>'
+          + '<button type="button" onclick="window.KhFilter._sort(\'desc\')">▼ ' + _escHtml(L.desc) + '</button></div>';
+    if (filterable){
+      h += '<input class="kfm-srch form-control" placeholder="' + _escHtml(L.search) + '" oninput="window.KhFilter._search(this.value)">'
+        + '<label class="kfm-it kfm-all"><input type="checkbox" id="khf-allck" onchange="window.KhFilter._all(this.checked)"> <b>' + _escHtml(L.all) + '</b> <span id="khf-cnt" style="color:var(--mu);font-weight:600"></span></label>'
+        + '<div class="kfm-list" id="khf-list"></div>'
+        + '<div class="kfm-act">'
+        +   '<button class="kfm-ok" type="button" onclick="window.KhFilter._apply()">' + _escHtml(L.apply) + '</button>'
+        +   '<button class="kfm-cl" type="button" onclick="window.KhFilter._clear()">' + _escHtml(L.clear) + '</button>'
+        + '</div>';
+    }
+    m.innerHTML = h;
+  }
+
+  function _renderList(inst){
+    var lst = document.getElementById('khf-list'); if (!lst) return;
+    var s = (inst._menuSearch || '').toLowerCase();
+    var list = inst._items.filter(function(it){ return !s || String(it.label).toLowerCase().indexOf(s) >= 0; });
+    var cap = 800, shown = list.slice(0, cap);
+    lst.innerHTML = shown.map(function(it){
+      var v = String(it.v);
+      return '<label class="kfm-it"><input type="checkbox" ' + (inst._work.has(v) ? 'checked' : '')
+        + ' onchange="window.KhFilter._tick(this)" data-v="' + _escHtml(v) + '"> <span>' + _escHtml(it.label) + '</span></label>';
+    }).join('') || ('<div style="padding:10px;color:var(--mu);text-align:center">—</div>');
+    if (list.length > cap) lst.innerHTML += '<div class="kfm-note">+' + (list.length - cap) + ' …</div>';
+    _renderCount(inst);
+  }
+
+  function _renderCount(inst){
+    var cnt = document.getElementById('khf-cnt');
+    if (cnt) cnt.textContent = '(' + inst._work.size + '/' + inst._items.length + ')';
+    var a = document.getElementById('khf-allck');
+    if (a) a.checked = (inst._items.length > 0 && inst._work.size === inst._items.length);
+  }
+
+  var Kh = {
+    enable: function(opts){
+      var ns = opts.ns;
+      if (!ns) throw new Error('KhFilter.enable: ns required');
+      var inst = {
+        ns: ns,
+        thead: opts.thead,
+        source: opts.source,
+        onRender: opts.onRender,
+        columns: (opts.columns || []).slice(),
+        sortKey: opts.sortKey || null,
+        sortDir: opts.sortDir || 'asc',
+        filters: {},
+        labels: Object.assign({
+          asc:'Ascending', desc:'Descending', apply:'Apply', clear:'Clear',
+          search:'Search…', all:'Select all', blank:'(blank)', sort:'Sort & filter',
+        }, opts.labels || {}),
+        colByKey: {},
+        _defaults: { sortKey: opts.sortKey || null, sortDir: opts.sortDir || 'asc' },
+      };
+      inst.columns.forEach(function(c){ inst.colByKey[c.key] = c; });
+      _regs[ns] = inst;
+      _renderThead(inst);
+      return inst;
+    },
+    apply: function(ns, rows){
+      var inst = _regs[ns]; if (!inst) return rows || [];
+      return _applyFilterSort(inst, rows);
+    },
+    renderThead: function(ns){ var inst = _regs[ns]; if (inst) _renderThead(inst); },
+    clearAll: function(ns){
+      var inst = _regs[ns]; if (!inst) return;
+      inst.filters = {};
+      inst.sortKey = inst._defaults.sortKey;
+      inst.sortDir = inst._defaults.sortDir;
+      _renderThead(inst);
+      if (typeof inst.onRender === 'function') inst.onRender();
+    },
+
+    // ── Dropdown lifecycle (invoked from generated DOM) ──────
+    _open: function(ev){
+      ev.stopPropagation();
+      var th = ev.currentTarget;
+      var ns = th.getAttribute('data-khf-ns');
+      var ck = th.getAttribute('data-khf-col');
+      var inst = _regs[ns]; if (!inst) return;
+      var col = inst.colByKey[ck]; if (!col) return;
+      inst._menuCol = ck;
+      inst._menuSearch = '';
+      _open = ns;
+
+      // Build value list from "all except this column" so chains make sense.
+      var rows = inst.source ? (inst.source() || []) : [];
+      var saved = inst.filters[ck]; delete inst.filters[ck];
+      var pool = _applyFilterSort(inst, rows);
+      if (saved) inst.filters[ck] = saved;
+
+      var seen = {}, items = [];
+      pool.forEach(function(r){
+        var v = _getVal(col, r);
+        var k = (v === '' || v == null) ? '__blank__' : String(v);
+        if (seen[k]) return; seen[k] = 1;
+        items.push({ v: k, label: _getLabel(col, r) });
+      });
+      if (col.numeric) items.sort(function(a,b){ return (parseFloat(a.v)||0) - (parseFloat(b.v)||0); });
+      else             items.sort(function(a,b){ return String(a.label).localeCompare(String(b.label), undefined, {numeric:true}); });
+
+      inst._items = items;
+      var sel = inst.filters[ck] ? new Set(inst.filters[ck].map(String)) : null;
+      inst._work = new Set();
+      items.forEach(function(it){ if (!sel || sel.has(String(it.v))) inst._work.add(String(it.v)); });
+
+      _buildShell(inst, col, col.filterable !== false);
+      if (col.filterable !== false) _renderList(inst);
+      var m = document.getElementById('khf-fmenu');
+      m.style.display = 'block';
+      _position(m, th);
+    },
+    _sort: function(dir){
+      var inst = _regs[_open]; if (!inst) return;
+      inst.sortKey = inst._menuCol;
+      inst.sortDir = dir;
+      document.getElementById('khf-fmenu').style.display = 'none'; _open = null;
+      _renderThead(inst);
+      if (typeof inst.onRender === 'function') inst.onRender();
+    },
+    _tick: function(cb){
+      var inst = _regs[_open]; if (!inst) return;
+      var v = cb.getAttribute('data-v');
+      if (cb.checked) inst._work.add(v); else inst._work['delete'](v);
+      _renderCount(inst);
+    },
+    _all: function(ck){
+      var inst = _regs[_open]; if (!inst) return;
+      inst._work = ck ? new Set(inst._items.map(function(it){ return String(it.v); })) : new Set();
+      _renderList(inst);
+    },
+    _search: function(v){ var inst = _regs[_open]; if (!inst) return; inst._menuSearch = v; _renderList(inst); },
+    _apply: function(){
+      var inst = _regs[_open]; if (!inst) return;
+      var ck = inst._menuCol;
+      if (inst._work.size === inst._items.length)      { delete inst.filters[ck]; }
+      else if (inst._work.size === 0)                   { inst.filters[ck] = ['__none__']; }
+      else                                              { inst.filters[ck] = Array.from(inst._work); }
+      document.getElementById('khf-fmenu').style.display = 'none'; _open = null;
+      _renderThead(inst);
+      if (typeof inst.onRender === 'function') inst.onRender();
+    },
+    _clear: function(){
+      var inst = _regs[_open]; if (!inst) return;
+      delete inst.filters[inst._menuCol];
+      document.getElementById('khf-fmenu').style.display = 'none'; _open = null;
+      _renderThead(inst);
+      if (typeof inst.onRender === 'function') inst.onRender();
+    },
+  };
+  window.KhFilter = Kh;
+})();
 
 // ── Visitor-client chip ────────────────────────────────────
 // Returns the animated "🚶 Visitor" chip HTML when a card's acquisition_type

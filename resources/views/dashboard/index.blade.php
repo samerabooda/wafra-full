@@ -260,8 +260,12 @@
         <div style="font-size:13px;font-weight:800;color:var(--pri2);margin-bottom:10px">
           🏢 <span id="cck-pb-l">تفصيل الحسابات حسب الفرع</span>
         </div>
-        <div id="cc-pb" style="max-height:420px;overflow:auto">
-          <div style="text-align:center;padding:30px;color:var(--mu)"><span class="ig-spin"></span></div>
+        <div id="cc-pb-wrap" style="max-height:420px;overflow:auto">
+          <table class="data-table" id="cc-pb-table" style="display:none">
+            <thead><tr id="cc-pb-thead"></tr></thead>
+            <tbody id="cc-pb-tbody"></tbody>
+          </table>
+          <div id="cc-pb-empty" style="text-align:center;padding:30px;color:var(--mu)"><span class="ig-spin"></span></div>
         </div>
       </div>
     </div>
@@ -1010,44 +1014,84 @@ window.addEventListener('error',function(ev){try{var b=document.getElementById('
     }).join('');
   }
 
-  function _renderTable(d){
-    var L = _L(), host = document.getElementById('cc-pb');
-    if (!host) return;
-    var rows = d.per_branch || [];
+  // Per-branch table — KhFilter-powered. We store the rows on window so the
+  // KhFilter source() callback can see fresh data after re-renders, and we
+  // keep nameFor() deterministic so the filter dropdown groups rows by name.
+  var _ccPbKhfReady = false;
+  function _ccPbName(b){
+    var isEn = (typeof curLang!=='undefined' && curLang==='en');
+    return isEn ? (b.branch_en||b.branch_ar||'—') : (b.branch_ar||b.branch_en||'—');
+  }
+  function _ccPbRenderBody(){
+    var tbody = document.getElementById('cc-pb-tbody');
+    var empty = document.getElementById('cc-pb-empty');
+    var table = document.getElementById('cc-pb-table');
+    if (!tbody || !empty || !table) return;
+    var rows = window.KhFilter ? window.KhFilter.apply('cc-dash-pb', window._ccPbRows||[]) : (window._ccPbRows||[]);
     if (!rows.length){
-      host.innerHTML = '<div style="text-align:center;padding:40px;color:var(--mu)">'+_esc(L.empty)+'</div>';
+      table.style.display = 'none';
+      empty.style.display = '';
+      empty.textContent = _L().empty;
       return;
     }
-    var isEn = (typeof curLang!=='undefined' && curLang==='en');
-    var html = '<table style="width:100%;border-collapse:collapse;font-size:12.5px">';
-    html += '<thead><tr style="background:rgba(26,173,186,.08);text-align:'+(isEn?'left':'right')+'">';
-    html += '<th style="padding:9px 10px;font-weight:800;color:var(--pri2)">'+_esc(L.hBr)+'</th>';
-    html += '<th style="padding:9px 10px;font-weight:800;color:var(--pri2);text-align:center">'+_esc(L.hSent)+'</th>';
-    html += '<th style="padding:9px 10px;font-weight:800;color:#22c97a;text-align:center">'+_esc(L.hDone)+'</th>';
-    html += '<th style="padding:9px 10px;font-weight:800;color:#f59e0b;text-align:center">'+_esc(L.hInProg)+'</th>';
-    html += '<th style="padding:9px 10px;font-weight:800;color:#e05050;text-align:center">'+_esc(L.hDec)+'</th>';
-    html += '<th style="padding:9px 10px;font-weight:800;color:#d6336c;text-align:center">'+_esc(L.hRej)+'</th>';
-    html += '<th style="padding:9px 10px;font-weight:800;color:var(--pri2);text-align:center">'+_esc(L.hRate)+'</th>';
-    html += '<th style="padding:9px 10px;font-weight:800;color:var(--pri2);text-align:center">'+_esc(L.hResp)+'</th>';
-    html += '<th style="padding:9px 10px;font-weight:800;color:var(--pri2);text-align:center">'+_esc(L.hScore)+'</th>';
-    html += '</tr></thead><tbody>';
-    rows.forEach(function(b){
-      var nm = isEn ? (b.branch_en||b.branch_ar||'—') : (b.branch_ar||b.branch_en||'—');
+    empty.style.display = 'none';
+    table.style.display = '';
+    tbody.innerHTML = rows.map(function(b){
+      var nm = _ccPbName(b);
       var scoreColor = b.score>=75?'#22c97a':(b.score>=50?'#f59e0b':'#e05050');
-      html += '<tr style="border-bottom:1px solid var(--brd2)">';
-      html += '<td style="padding:8px 10px;font-weight:700">'+_esc(nm)+'</td>';
-      html += '<td style="padding:8px 10px;text-align:center;font-family:JetBrains Mono,monospace">'+_n(b.sent)+'</td>';
-      html += '<td style="padding:8px 10px;text-align:center;color:#22c97a;font-weight:800;font-family:JetBrains Mono,monospace">'+_n(b.completed)+'</td>';
-      html += '<td style="padding:8px 10px;text-align:center;color:#f59e0b;font-family:JetBrains Mono,monospace">'+_n(b.in_progress)+'</td>';
-      html += '<td style="padding:8px 10px;text-align:center;color:#e05050;font-family:JetBrains Mono,monospace">'+_n(b.declined)+'</td>';
-      html += '<td style="padding:8px 10px;text-align:center;color:#d6336c;font-family:JetBrains Mono,monospace">'+_n(b.rejected)+'</td>';
-      html += '<td style="padding:8px 10px;text-align:center;font-weight:800">'+_pct(b.completion_pct)+'</td>';
-      html += '<td style="padding:8px 10px;text-align:center;color:var(--mu)">'+(b.avg_response_h?_h(b.avg_response_h):'—')+'</td>';
-      html += '<td style="padding:8px 10px;text-align:center"><span style="padding:3px 10px;border-radius:12px;background:'+scoreColor+'22;color:'+scoreColor+';font-weight:900;font-family:JetBrains Mono,monospace">'+b.score+'</span></td>';
-      html += '</tr>';
-    });
-    html += '</tbody></table>';
-    host.innerHTML = html;
+      return '<tr>'
+        + '<td style="padding:8px 10px;font-weight:700">'+_esc(nm)+'</td>'
+        + '<td style="padding:8px 10px;text-align:center;font-family:JetBrains Mono,monospace">'+_n(b.sent)+'</td>'
+        + '<td style="padding:8px 10px;text-align:center;color:#22c97a;font-weight:800;font-family:JetBrains Mono,monospace">'+_n(b.completed)+'</td>'
+        + '<td style="padding:8px 10px;text-align:center;color:#f59e0b;font-family:JetBrains Mono,monospace">'+_n(b.in_progress)+'</td>'
+        + '<td style="padding:8px 10px;text-align:center;color:#e05050;font-family:JetBrains Mono,monospace">'+_n(b.declined)+'</td>'
+        + '<td style="padding:8px 10px;text-align:center;color:#d6336c;font-family:JetBrains Mono,monospace">'+_n(b.rejected)+'</td>'
+        + '<td style="padding:8px 10px;text-align:center;font-weight:800">'+_pct(b.completion_pct)+'</td>'
+        + '<td style="padding:8px 10px;text-align:center;color:var(--mu)">'+(b.avg_response_h?_h(b.avg_response_h):'—')+'</td>'
+        + '<td style="padding:8px 10px;text-align:center"><span style="padding:3px 10px;border-radius:12px;background:'+scoreColor+'22;color:'+scoreColor+';font-weight:900;font-family:JetBrains Mono,monospace">'+b.score+'</span></td>'
+        + '</tr>';
+    }).join('');
+  }
+  function _renderTable(d){
+    var L = _L();
+    window._ccPbRows = d.per_branch || [];
+    if (window.KhFilter){
+      var thead = document.getElementById('cc-pb-thead');
+      if (thead){
+        window.KhFilter.enable({
+          ns: 'cc-dash-pb',
+          thead: thead,
+          source: function(){ return window._ccPbRows || []; },
+          onRender: _ccPbRenderBody,
+          sortKey: 'sent',
+          sortDir: 'desc',
+          columns: [
+            {key:'branch',   label: L.hBr,    sortable:true, filterable:true, value: _ccPbName, label_of: _ccPbName},
+            {key:'sent',     label: L.hSent,  sortable:true, filterable:false, numeric:true},
+            {key:'completed',label: L.hDone,  sortable:true, filterable:false, numeric:true},
+            {key:'in_progress',label:L.hInProg,sortable:true,filterable:false, numeric:true},
+            {key:'declined', label: L.hDec,   sortable:true, filterable:false, numeric:true},
+            {key:'rejected', label: L.hRej,   sortable:true, filterable:false, numeric:true},
+            {key:'completion_pct', label: L.hRate, sortable:true, filterable:false, numeric:true},
+            {key:'avg_response_h', label: L.hResp, sortable:true, filterable:false, numeric:true,
+              value: function(r){ return r.avg_response_h==null ? 9e9 : r.avg_response_h; }},
+            {key:'score',    label: L.hScore, sortable:true, filterable:false, numeric:true},
+          ],
+          labels: {
+            asc: (typeof curLang!=='undefined'&&curLang==='en')?'Ascending':'تصاعدي',
+            desc:(typeof curLang!=='undefined'&&curLang==='en')?'Descending':'تنازلي',
+            apply:(typeof curLang!=='undefined'&&curLang==='en')?'Apply':'تطبيق',
+            clear:(typeof curLang!=='undefined'&&curLang==='en')?'Clear':'مسح',
+            search:(typeof curLang!=='undefined'&&curLang==='en')?'Search…':'بحث…',
+            all:(typeof curLang!=='undefined'&&curLang==='en')?'Select all':'تحديد الكل',
+            blank:(typeof curLang!=='undefined'&&curLang==='en')?'(blank)':'(فارغ)',
+            sort:(typeof curLang!=='undefined'&&curLang==='en')?'Sort & filter':'فرز وتصفية',
+          },
+        });
+        _ccPbKhfReady = true;
+      }
+    }
+    _ccPbRenderBody();
   }
 
   function _renderScope(d){
@@ -1069,8 +1113,9 @@ window.addEventListener('error',function(ev){try{var b=document.getElementById('
       _renderTable(d);
       _renderScope(d);
     }).catch(function(e){
-      var host = document.getElementById('cc-pb');
-      if (host) host.innerHTML = '<div style="color:#e05050;padding:14px;font-size:12px">'+_esc(String(e&&e.message||e))+'</div>';
+      var empty = document.getElementById('cc-pb-empty'), table = document.getElementById('cc-pb-table');
+      if (table) table.style.display='none';
+      if (empty) { empty.style.display=''; empty.innerHTML = '<div style="color:#e05050;padding:14px;font-size:12px">'+_esc(String(e&&e.message||e))+'</div>'; }
     });
   }
 

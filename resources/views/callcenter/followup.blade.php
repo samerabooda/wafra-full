@@ -72,7 +72,47 @@
 .lact.log{border-color:rgba(26,173,186,.4);color:var(--pri2)}
 .lact.log:hover{background:var(--pri);color:#fff;border-color:var(--pri)}
 .lead-table th:last-child,.lead-table td:last-child{min-width:340px}
-.qo-modal-row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.qo-modal-row{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+
+/* ── Prominent "last follow-up" cell — the feedback IS the focus ── */
+.lfx{display:flex;flex-direction:column;gap:5px;min-width:220px;padding:4px 0}
+.lfx-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.lfx-chip{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;font-size:13px;font-weight:800;line-height:1;border:1.5px solid}
+.lfx-chip.op-opened    {background:rgba(34,160,107,.14);color:#0f8a52;border-color:rgba(34,160,107,.4)}
+.lfx-chip.op-declined  {background:rgba(220,53,69,.14);color:#c0313f;border-color:rgba(220,53,69,.4)}
+.lfx-chip.op-reassigned{background:rgba(245,168,40,.16);color:#8a5a00;border-color:rgba(245,168,40,.4)}
+.lfx-chip.op-followup  {background:rgba(123,104,238,.14);color:#5b46d6;border-color:rgba(123,104,238,.4)}
+.lfx-tries{font-size:11px;font-weight:700;color:var(--mu);background:rgba(0,0,0,.04);padding:2px 8px;border-radius:999px}
+.lfx-note{font-size:14px;font-weight:700;color:var(--tx);line-height:1.45;padding:6px 11px;border-radius:8px;background:rgba(123,104,238,.06);border-right:3px solid #7b68ee;word-break:break-word}
+.lfx-note::before{content:"\201C";font-size:18px;color:#7b68ee;margin-inline-end:2px;font-weight:900}
+.lfx-note::after{content:"\201D";font-size:18px;color:#7b68ee;margin-inline-start:2px;font-weight:900}
+.lfx-when{font-size:11.5px;color:var(--mu);font-weight:700;display:flex;align-items:center;gap:5px}
+.lfx-when::before{content:"\1F552";font-size:13px}
+.lfx-empty{font-size:13px;color:var(--mu);font-weight:700;font-style:italic;padding:8px 2px}
+
+/* ── Big-log modal (showLog) ── */
+.lg-wrap{display:flex;flex-direction:column;gap:12px}
+.lg-item{border:1px solid var(--brd1);border-radius:12px;padding:14px 16px;background:var(--bg2);display:flex;flex-direction:column;gap:9px}
+.lg-item.op-opened    {border-right:4px solid #22a06b;background:rgba(34,160,107,.04)}
+.lg-item.op-declined  {border-right:4px solid #dc3545;background:rgba(220,53,69,.04)}
+.lg-item.op-reassigned{border-right:4px solid #f5a828;background:rgba(245,168,40,.04)}
+.lg-item.op-followup  {border-right:4px solid #7b68ee;background:rgba(123,104,238,.04)}
+.lg-item-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.lg-item-note{font-size:17px;font-weight:700;color:var(--tx);line-height:1.5;padding:4px 2px}
+.lg-item-meta{font-size:12px;color:var(--mu);font-weight:700;display:flex;gap:10px;flex-wrap:wrap;align-items:center;border-top:1px dashed var(--brd2);padding-top:7px}
+
+/* ── Big outcome modal (openOutcome) ── */
+#modal-outcome .modal{max-width:640px;width:95vw}
+#out-title{font-size:20px;font-weight:900}
+#out-phone{font-size:22px;font-weight:900;direction:ltr;margin-bottom:16px;color:var(--pri2);padding:10px 14px;background:rgba(26,173,186,.08);border-radius:10px;letter-spacing:.5px}
+#out-pick{font-size:14px;font-weight:800;color:var(--tx);margin-bottom:10px}
+#modal-outcome .qo-modal-row .qo{padding:12px 18px;font-size:14.5px;font-weight:800;border-radius:11px;flex:1;min-width:150px;justify-content:center;display:inline-flex;align-items:center;gap:7px}
+#out-note{font-size:14px;height:44px;padding:11px 14px}
+#out-foot{font-size:12.5px;margin-top:12px}
+
+/* ── Big log modal (showLog) ── */
+#modal-log .modal{max-width:720px;width:95vw}
+#log-title{font-size:20px;font-weight:900}
 </style>
 
 <div class="panel" style="max-width:100%;width:100%">
@@ -299,6 +339,7 @@ function statusLabel(s){ return s==='in_progress'?fuT('sInprog'):(s==='accepted'
 
 function fmtDate(d){ if(!d) return ''; try{ const x=new Date(d); return x.toLocaleString(fuL()==='en'?'en-GB':'ar-EG',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); }catch(e){ return d; } }
 function outcomeLabel(o){ return o==='opened'?fuT('oOpened'):o==='declined'?fuT('oDeclined'):o==='reassigned'?fuT('oReassigned'):fuT('oFollowup'); }
+function outcomeCls(o){ return o==='opened'?'op-opened':o==='declined'?'op-declined':o==='reassigned'?'op-reassigned':'op-followup'; }
 
 // Realistic 3-stage pipeline. Account opening is the LAST stage — never shown up front.
 function stepper(c){
@@ -333,10 +374,20 @@ function renderTabs(){
 function rowHtml(c,n){
   const last=(c.cc_followups&&c.cc_followups.length)?c.cc_followups[0]:null;
   const tries=(c.cc_followups||[]).length;
+  // Prominent follow-up display: coloured outcome chip (per outcome class),
+  // large quoted note in its own panel, retry count + relative time underneath.
+  // The comment is what the user actually looks for — it is now the largest,
+  // most readable element in the row.
   const follow = last
-    ? `<div>${outcomeLabel(last.outcome)} ${tries>1?`<span style="color:var(--mu);font-size:10px">(${fuT('tryN')(tries)})</span>`:''}</div>`
-      +`<div style="font-size:10.5px;color:var(--mu)">${_e(last.note||'')} · ${fmtDate(last.created_at)}</div>`
-    : `<span style="color:var(--mu)">${fuT('notFollowed')}</span>`;
+    ? `<div class="lfx">
+         <div class="lfx-head">
+           <span class="lfx-chip ${outcomeCls(last.outcome)}">${outcomeLabel(last.outcome)}</span>
+           ${tries>1?`<span class="lfx-tries">${fuT('tryN')(tries)}</span>`:''}
+         </div>
+         ${last.note?`<div class="lfx-note">${_e(last.note)}</div>`:''}
+         <div class="lfx-when">${_e(fmtDate(last.created_at))}${last.user?(' · '+_e(last.user.name)):''}</div>
+       </div>`
+    : `<span class="lfx-empty">${fuT('notFollowed')}</span>`;
   const branchName = fuL()==='en' ? (c.branch?.name_en || c.branch?.name_ar || '—') : (c.branch?.name_ar || c.branch?.name_en || '—');
   let statusCell, actionCell;
   if(c.cc_status==='completed'){
@@ -445,9 +496,23 @@ async function submitDec(){
 function showLog(id){
   const c=_leads.find(x=>x.id===id); const body=document.getElementById('log-body');
   const logs=(c&&c.cc_followups)||[];
+  // Each log entry as its own card: outcome chip on top, large readable note
+  // in the middle, timestamp + agent name underneath. No more two-line ant text.
   body.innerHTML = logs.length
-    ? `<div class="lead-log">${logs.map(l=>`<div class="li">${outcomeLabel(l.outcome)} — ${_e(l.note||'')}<div style="color:var(--mu);font-size:11px;margin-top:2px">${fmtDate(l.created_at)}${l.user?(' · '+_e(l.user.name)):''}</div></div>`).join('')}</div>`
-    : `<div style="color:var(--mu);text-align:center;padding:20px">${fuT('noLog')}</div>`;
+    ? `<div class="lg-wrap">${logs.map(function(l,i){
+        return `<div class="lg-item ${outcomeCls(l.outcome)}">
+          <div class="lg-item-head">
+            <span class="lfx-chip ${outcomeCls(l.outcome)}">${outcomeLabel(l.outcome)}</span>
+            <span class="lfx-tries">#${logs.length-i}</span>
+          </div>
+          ${l.note?`<div class="lg-item-note">${_e(l.note)}</div>`:`<div class="lg-item-note" style="color:var(--mu);font-style:italic">—</div>`}
+          <div class="lg-item-meta">
+            <span>🕒 ${_e(fmtDate(l.created_at))}</span>
+            ${l.user?('<span>👤 '+_e(l.user.name)+'</span>'):''}
+          </div>
+        </div>`;
+      }).join('')}</div>`
+    : `<div style="color:var(--mu);text-align:center;padding:30px;font-size:14px">${fuT('noLog')}</div>`;
   document.getElementById('modal-log').style.display='flex';
 }
 function closeLog(){ document.getElementById('modal-log').style.display='none'; }

@@ -353,16 +353,12 @@
         </div>
       </div>
 
-      {{-- Monthly breakdown table --}}
+      {{-- Monthly breakdown table — with per-column sort + filter --}}
       <div class="panel">
         <div class="panel-header"><div class="panel-title" id="mon-tbl-title"></div></div>
         <div class="monthly-table-wrap">
           <table class="data-table">
-            <thead><tr>
-              <th id="mon-th-month"></th><th id="mon-th-total"></th>
-              <th id="mon-th-draft"></th><th id="mon-th-sent"></th>
-              <th id="mon-th-acc"></th><th id="mon-th-comp"></th><th id="mon-th-rej"></th>
-            </tr></thead>
+            <thead><tr id="mon-thead"></tr></thead>
             <tbody id="mon-tbody"></tbody>
           </table>
         </div>
@@ -1282,25 +1278,80 @@ function ccRenderMonthly() {
     });
   }
 
-  // Monthly table
-  const tbody = document.getElementById('mon-tbody'); if (!tbody) return;
-  const hasData = keys.some(k => monthData[k].total > 0);
-  tbody.innerHTML = hasData
-    ? keys.map(k => {
-        const d = monthData[k];
-        return d.total > 0
-          ? `<tr>
-              <td style="font-weight:700">${d.label} ${selYear}</td>
-              <td><span class="badge badge-blue">${d.total}</span></td>
-              <td style="color:var(--or)">${d.cc_pending||'—'}</td>
-              <td style="color:var(--pri2)">${d.branch_pending||'—'}</td>
-              <td style="color:var(--gr)">${d.accepted||'—'}</td>
-              <td style="color:var(--pri)">${d.completed||'—'}</td>
-              <td style="color:var(--re)">${d.rejected||'—'}</td>
-            </tr>`
-          : '';
-      }).join('') || `<tr><td colspan="7" style="text-align:center;padding:30px;color:var(--mu)">${cc('mon_empty')}</td></tr>`
-    : `<tr><td colspan="7" style="text-align:center;padding:30px;color:var(--mu)">${cc('mon_empty')}</td></tr>`;
+  // Monthly table — rebuild as a row array and wire KhFilter once. KhFilter
+  // owns the thead; we only paint the tbody from the already-filtered subset.
+  // We include every month of the year even when its total is 0 so the user
+  // can filter/sort across empty months too; the empty-state message replaces
+  // the body only when NOTHING passes the filter.
+  const _monRows = keys.map(k => {
+    const d = monthData[k];
+    return {
+      _key: k,
+      month_num: Number(k.slice(-2)),       // used for sort by month (not label text)
+      month_label: d.label + ' ' + selYear, // display label
+      total: d.total,
+      cc_pending: d.cc_pending,
+      branch_pending: d.branch_pending,
+      accepted: d.accepted,
+      completed: d.completed,
+      rejected: d.rejected,
+    };
+  });
+  window._ccMonRows = _monRows;             // KhFilter's source() reads this
+
+  function _monRenderBody(){
+    const tbody = document.getElementById('mon-tbody'); if (!tbody) return;
+    const rows = window.KhFilter ? window.KhFilter.apply('cc-monthly', _monRows) : _monRows;
+    if (!rows.length){
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:30px;color:var(--mu)">${cc('mon_empty')}</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = rows.map(d => `
+      <tr>
+        <td style="font-weight:700">${d.month_label}</td>
+        <td><span class="badge badge-blue">${d.total}</span></td>
+        <td style="color:var(--or)">${d.cc_pending||'—'}</td>
+        <td style="color:var(--pri2)">${d.branch_pending||'—'}</td>
+        <td style="color:var(--gr)">${d.accepted||'—'}</td>
+        <td style="color:var(--pri)">${d.completed||'—'}</td>
+        <td style="color:var(--re)">${d.rejected||'—'}</td>
+      </tr>`).join('');
+  }
+
+  if (window.KhFilter){
+    const _th = document.getElementById('mon-thead');
+    if (_th){
+      window.KhFilter.enable({
+        ns: 'cc-monthly',
+        thead: _th,
+        source: () => window._ccMonRows || [],
+        onRender: _monRenderBody,
+        sortKey: 'month_num',
+        sortDir: 'asc',
+        columns: [
+          {key:'month_label',    label: cc('mon_th_month')  || 'الشهر',
+            value: r => r.month_num, label_of: r => r.month_label, numeric:true, sortable:true, filterable:true},
+          {key:'total',          label: cc('mon_th_total')  || 'الإجمالي', numeric:true, sortable:true, filterable:false},
+          {key:'cc_pending',     label: cc('mon_th_draft')  || 'عندي',     numeric:true, sortable:true, filterable:false},
+          {key:'branch_pending', label: cc('mon_th_sent')   || 'مُرسَل',   numeric:true, sortable:true, filterable:false},
+          {key:'accepted',       label: cc('mon_th_acc')    || 'استلم',    numeric:true, sortable:true, filterable:false},
+          {key:'completed',      label: cc('mon_th_comp')   || 'مكتمل',    numeric:true, sortable:true, filterable:false},
+          {key:'rejected',       label: cc('mon_th_rej')    || 'مرفوض',    numeric:true, sortable:true, filterable:false},
+        ],
+        labels: {
+          asc: ccL()==='en'?'Ascending':'تصاعدي',
+          desc:ccL()==='en'?'Descending':'تنازلي',
+          apply:ccL()==='en'?'Apply':'تطبيق',
+          clear:ccL()==='en'?'Clear':'مسح',
+          search:ccL()==='en'?'Search…':'بحث…',
+          all:ccL()==='en'?'Select all':'تحديد الكل',
+          blank:ccL()==='en'?'(blank)':'(فارغ)',
+          sort:ccL()==='en'?'Sort & filter':'فرز وتصفية',
+        }
+      });
+    }
+  }
+  _monRenderBody();
 }
 
 /* ─── Load all CC data ───────────────────────────────────── */
