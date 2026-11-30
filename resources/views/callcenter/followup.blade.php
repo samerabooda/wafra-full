@@ -74,32 +74,27 @@
 .lead-table th:last-child,.lead-table td:last-child{min-width:340px}
 .qo-modal-row{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
 
-/* ── Prominent "last follow-up" cell — the feedback IS the focus ── */
-.lfx{display:flex;flex-direction:column;gap:5px;min-width:220px;padding:4px 0}
-.lfx-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-.lfx-chip{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;font-size:13px;font-weight:800;line-height:1;border:1.5px solid}
+/* ── "Last follow-up" cell — compact, does NOT affect row width ── */
+/* The cell shows ONLY the outcome chip + tries count + relative time.
+   The actual note sits inside a CSS tooltip (hover/focus) so a long note
+   never pushes the column wide. Full history is one click away via the
+   📋 السجل button in the actions column. */
+.lfx{display:inline-flex;flex-direction:column;gap:4px;max-width:160px;position:relative}
+.lfx-head{display:inline-flex;align-items:center;gap:6px;flex-wrap:nowrap}
+.lfx-chip{display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:999px;font-size:12px;font-weight:800;line-height:1;border:1.5px solid;white-space:nowrap}
 .lfx-chip.op-opened    {background:rgba(34,160,107,.14);color:#0f8a52;border-color:rgba(34,160,107,.4)}
 .lfx-chip.op-declined  {background:rgba(220,53,69,.14);color:#c0313f;border-color:rgba(220,53,69,.4)}
 .lfx-chip.op-reassigned{background:rgba(245,168,40,.16);color:#8a5a00;border-color:rgba(245,168,40,.4)}
 .lfx-chip.op-followup  {background:rgba(123,104,238,.14);color:#5b46d6;border-color:rgba(123,104,238,.4)}
-.lfx-tries{font-size:11px;font-weight:700;color:var(--mu);background:rgba(0,0,0,.04);padding:2px 8px;border-radius:999px}
-.lfx-note{font-size:14px;font-weight:700;color:var(--tx);line-height:1.45;padding:6px 11px;border-radius:8px;background:rgba(123,104,238,.06);border-right:3px solid #7b68ee;word-break:break-word}
-.lfx-note::before{content:"\201C";font-size:18px;color:#7b68ee;margin-inline-end:2px;font-weight:900}
-.lfx-note::after{content:"\201D";font-size:18px;color:#7b68ee;margin-inline-start:2px;font-weight:900}
-.lfx-when{font-size:11.5px;color:var(--mu);font-weight:700;display:flex;align-items:center;gap:5px}
-.lfx-when::before{content:"\1F552";font-size:13px}
-.lfx-empty{font-size:13px;color:var(--mu);font-weight:700;font-style:italic;padding:8px 2px}
-
-/* ── Big-log modal (showLog) ── */
-.lg-wrap{display:flex;flex-direction:column;gap:12px}
-.lg-item{border:1px solid var(--brd1);border-radius:12px;padding:14px 16px;background:var(--bg2);display:flex;flex-direction:column;gap:9px}
-.lg-item.op-opened    {border-right:4px solid #22a06b;background:rgba(34,160,107,.04)}
-.lg-item.op-declined  {border-right:4px solid #dc3545;background:rgba(220,53,69,.04)}
-.lg-item.op-reassigned{border-right:4px solid #f5a828;background:rgba(245,168,40,.04)}
-.lg-item.op-followup  {border-right:4px solid #7b68ee;background:rgba(123,104,238,.04)}
-.lg-item-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.lg-item-note{font-size:17px;font-weight:700;color:var(--tx);line-height:1.5;padding:4px 2px}
-.lg-item-meta{font-size:12px;color:var(--mu);font-weight:700;display:flex;gap:10px;flex-wrap:wrap;align-items:center;border-top:1px dashed var(--brd2);padding-top:7px}
+.lfx-tries{font-size:10.5px;font-weight:700;color:var(--mu);background:rgba(0,0,0,.05);padding:2px 7px;border-radius:999px;white-space:nowrap}
+.lfx-when{font-size:11px;color:var(--mu);font-weight:700;white-space:nowrap}
+.lfx-empty{font-size:12px;color:var(--mu);font-weight:700;font-style:italic}
+/* Note-peek trigger — a small 💬 badge that opens the full drawer on click.
+   We rely on the browser's native title attribute for a cheap OS-level peek
+   of the whole note instead of a CSS tooltip, because the row lives inside
+   a scrollable table container that would clip any absolute pop-up. */
+.lfx-nbtn{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;border:1.5px solid rgba(123,104,238,.4);background:rgba(123,104,238,.08);cursor:pointer;font-size:11px;color:#5b46d6;flex-shrink:0;transition:.12s;padding:0}
+.lfx-nbtn:hover,.lfx-nbtn:focus{background:#7b68ee;color:#fff;transform:scale(1.08);outline:none}
 
 /* ── Big outcome modal (openOutcome) ── */
 #modal-outcome .modal{max-width:640px;width:95vw}
@@ -110,9 +105,43 @@
 #out-note{font-size:14px;height:44px;padding:11px 14px}
 #out-foot{font-size:12.5px;margin-top:12px}
 
-/* ── Big log modal (showLog) ── */
-#modal-log .modal{max-width:720px;width:95vw}
-#log-title{font-size:20px;font-weight:900}
+/* ── Full-width log drawer (showLog) ──────────────────────
+   Slides in from the end-of-page (right in RTL, left in LTR), fills the
+   full viewport height and most of the width. Timeline layout: a vertical
+   rail on one side, each entry as a large card to the side of it.         */
+#modal-log.drawer{align-items:stretch;justify-content:flex-start;padding:0}
+#modal-log.drawer .modal{max-width:min(960px,96vw);width:min(960px,96vw);height:100vh;margin:0;border-radius:0;display:flex;flex-direction:column;animation:lgSlide .22s ease-out}
+@keyframes lgSlide{from{transform:translateX(100%)}to{transform:translateX(0)}}
+html[dir="ltr"] #modal-log.drawer .modal{margin-inline-start:auto}
+#modal-log.drawer .modal-header{padding:16px 22px;border-bottom:2px solid var(--brd1);background:linear-gradient(90deg,rgba(123,104,238,.08),transparent)}
+#modal-log.drawer .modal-title{font-size:21px;font-weight:900}
+#modal-log.drawer .modal-body{flex:1;overflow:auto;padding:22px 26px;background:var(--bg1)}
+#modal-log.drawer .modal-footer{padding:12px 22px;border-top:1px solid var(--brd1)}
+/* Lead summary header (phone + status etc.) */
+.lg-sum{display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:14px 18px;background:var(--bg2);border:1px solid var(--brd1);border-radius:12px;margin-bottom:18px}
+.lg-sum .lg-sum-phone{font-family:'JetBrains Mono',monospace;font-size:18px;font-weight:900;color:var(--pri2);direction:ltr}
+.lg-sum .lg-sum-meta{font-size:12.5px;color:var(--mu);font-weight:700}
+.lg-sum .lg-sum-count{margin-inline-start:auto;font-size:14px;font-weight:800;color:var(--tx);padding:6px 14px;border-radius:999px;background:rgba(123,104,238,.12);border:1px solid rgba(123,104,238,.3)}
+/* Timeline */
+.lg-tl{position:relative;padding-inline-start:38px}
+.lg-tl::before{content:"";position:absolute;inset-inline-start:14px;top:14px;bottom:14px;width:3px;background:linear-gradient(180deg,#7b68ee,rgba(123,104,238,.2));border-radius:2px}
+.lg-item{position:relative;background:var(--card-bg);border:1px solid var(--card-brd);border-radius:14px;padding:16px 20px;margin-bottom:16px;box-shadow:0 2px 8px rgba(0,0,0,.05)}
+.lg-item::before{content:"";position:absolute;inset-inline-start:-32px;top:20px;width:20px;height:20px;border-radius:50%;background:var(--card-bg);border:4px solid #7b68ee;box-shadow:0 0 0 3px var(--bg1)}
+.lg-item.op-opened    {border-inline-start:5px solid #22a06b}
+.lg-item.op-opened::before{border-color:#22a06b}
+.lg-item.op-declined  {border-inline-start:5px solid #dc3545}
+.lg-item.op-declined::before{border-color:#dc3545}
+.lg-item.op-reassigned{border-inline-start:5px solid #f5a828}
+.lg-item.op-reassigned::before{border-color:#f5a828}
+.lg-item.op-followup  {border-inline-start:5px solid #7b68ee}
+.lg-item-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.lg-item-top .lg-seq{font-size:13px;font-weight:900;color:var(--mu);padding:3px 11px;border-radius:999px;background:rgba(0,0,0,.05);font-family:'JetBrains Mono',monospace}
+.lg-item-note{font-size:18px;font-weight:700;color:var(--tx);line-height:1.6;padding:12px 18px;border-radius:10px;background:var(--bg2);border-inline-start:3px solid rgba(123,104,238,.4);margin-bottom:12px;white-space:pre-wrap;word-break:break-word}
+.lg-item-note:empty,.lg-item-note.empty{color:var(--mu);font-style:italic;font-weight:600}
+.lg-item-meta{display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--mu);font-weight:700;padding-top:10px;border-top:1px dashed var(--brd2)}
+.lg-item-meta .lg-meta-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;background:var(--bg2)}
+.lg-empty{text-align:center;padding:60px 20px;color:var(--mu);font-size:16px;font-weight:700}
+.lg-empty-icon{font-size:48px;margin-bottom:16px;opacity:.5}
 </style>
 
 <div class="panel" style="max-width:100%;width:100%">
@@ -232,6 +261,7 @@ const FUT = {
     thPhone:'📱 هاتف العميل', thSource:'المصدر', thBranch:'الفرع', thAgent:'موظف CC',
     thLast:'آخر متابعة', thStatus:'الحالة', thAction:'الإجراء',
     tryN:(n)=>`محاولة ${n}`, notFollowed:'— لم يُتابَع بعد',
+    showNoteAria:'عرض الملاحظة', logLeadSum:'ملخص العميل', logEntriesCount:(n)=>`${n} محاولة`,
     opened:'🏁 فُتح', declinedFinal:'🚫 رفض نهائي', inFollow:'🔄 قيد المتابعة',
     actCall:'📞 نتيجة المكالمة', actOpen:'✅ فتح الحساب', actDec:'🚫 رفض', actLog:'📋 السجل', actLogFull:'📋 سجل المتابعة',
     noLog:'لا توجد تحديثات بعد',
@@ -278,6 +308,7 @@ const FUT = {
     thPhone:'📱 Client Phone', thSource:'Source', thBranch:'Branch', thAgent:'CC Agent',
     thLast:'Last Follow-up', thStatus:'Status', thAction:'Action',
     tryN:(n)=>`attempt ${n}`, notFollowed:'— not followed up yet',
+    showNoteAria:'Show note', logLeadSum:'Lead summary', logEntriesCount:(n)=>`${n} attempts`,
     opened:'🏁 Opened', declinedFinal:'🚫 Final decline', inFollow:'🔄 In Follow-up',
     actCall:'📞 Call Outcome', actOpen:'✅ Open Account', actDec:'🚫 Decline', actLog:'📋 Log', actLogFull:'📋 Follow-up Log',
     noLog:'No updates yet',
@@ -374,18 +405,19 @@ function renderTabs(){
 function rowHtml(c,n){
   const last=(c.cc_followups&&c.cc_followups.length)?c.cc_followups[0]:null;
   const tries=(c.cc_followups||[]).length;
-  // Prominent follow-up display: coloured outcome chip (per outcome class),
-  // large quoted note in its own panel, retry count + relative time underneath.
-  // The comment is what the user actually looks for — it is now the largest,
-  // most readable element in the row.
+  // Compact cell that does NOT widen the row: outcome chip + a tiny 💬 badge
+  // that OPENS the full-width log drawer on click (native `title` attribute
+  // gives an OS-level peek of the whole note on hover). This way the row
+  // stays narrow and the real reading surface is the big drawer.
+  const notePeek = last && last.note ? _e(last.note) : '';
   const follow = last
     ? `<div class="lfx">
          <div class="lfx-head">
            <span class="lfx-chip ${outcomeCls(last.outcome)}">${outcomeLabel(last.outcome)}</span>
            ${tries>1?`<span class="lfx-tries">${fuT('tryN')(tries)}</span>`:''}
+           ${last.note?`<button type="button" class="lfx-nbtn" title="${notePeek}" aria-label="${fuT('showNoteAria')}" onclick="showLog(${c.id})">💬</button>`:''}
          </div>
-         ${last.note?`<div class="lfx-note">${_e(last.note)}</div>`:''}
-         <div class="lfx-when">${_e(fmtDate(last.created_at))}${last.user?(' · '+_e(last.user.name)):''}</div>
+         <div class="lfx-when">${_e(fmtDate(last.created_at))}</div>
        </div>`
     : `<span class="lfx-empty">${fuT('notFollowed')}</span>`;
   const branchName = fuL()==='en' ? (c.branch?.name_en || c.branch?.name_ar || '—') : (c.branch?.name_ar || c.branch?.name_en || '—');
@@ -496,26 +528,52 @@ async function submitDec(){
 function showLog(id){
   const c=_leads.find(x=>x.id===id); const body=document.getElementById('log-body');
   const logs=(c&&c.cc_followups)||[];
-  // Each log entry as its own card: outcome chip on top, large readable note
-  // in the middle, timestamp + agent name underneath. No more two-line ant text.
-  body.innerHTML = logs.length
-    ? `<div class="lg-wrap">${logs.map(function(l,i){
+  // Summary header — the lead at a glance, so the user doesn't have to close
+  // the drawer and look up who they're reading about.
+  const branchName = fuL()==='en'
+    ? (c&&c.branch?.name_en || c&&c.branch?.name_ar || '—')
+    : (c&&c.branch?.name_ar || c&&c.branch?.name_en || '—');
+  const summary = c ? `
+    <div class="lg-sum">
+      <div>
+        <div class="lg-sum-phone">📱 ${_e(phoneOf(c))}</div>
+        <div class="lg-sum-meta">🏢 ${_e(branchName)} · 🎧 ${_e(c.cc_agent?.name ?? '—')}</div>
+      </div>
+      <div class="lg-sum-count">${_e(fuT('logEntriesCount')(logs.length))}</div>
+    </div>` : '';
+  // Timeline body — each entry is a large card on a vertical rail, with its
+  // own coloured outcome stripe and a big (18px) readable note panel.
+  const timeline = logs.length
+    ? `<div class="lg-tl">${logs.map(function(l,i){
         return `<div class="lg-item ${outcomeCls(l.outcome)}">
-          <div class="lg-item-head">
-            <span class="lfx-chip ${outcomeCls(l.outcome)}">${outcomeLabel(l.outcome)}</span>
-            <span class="lfx-tries">#${logs.length-i}</span>
+          <div class="lg-item-top">
+            <span class="lg-seq">#${logs.length-i}</span>
+            <span class="lfx-chip ${outcomeCls(l.outcome)}" style="font-size:14px;padding:6px 14px">${outcomeLabel(l.outcome)}</span>
           </div>
-          ${l.note?`<div class="lg-item-note">${_e(l.note)}</div>`:`<div class="lg-item-note" style="color:var(--mu);font-style:italic">—</div>`}
+          ${l.note
+            ? `<div class="lg-item-note">${_e(l.note)}</div>`
+            : `<div class="lg-item-note empty">—</div>`}
           <div class="lg-item-meta">
-            <span>🕒 ${_e(fmtDate(l.created_at))}</span>
-            ${l.user?('<span>👤 '+_e(l.user.name)+'</span>'):''}
+            <span class="lg-meta-pill">🕒 ${_e(fmtDate(l.created_at))}</span>
+            ${l.user?('<span class="lg-meta-pill">👤 '+_e(l.user.name)+'</span>'):''}
           </div>
         </div>`;
       }).join('')}</div>`
-    : `<div style="color:var(--mu);text-align:center;padding:30px;font-size:14px">${fuT('noLog')}</div>`;
-  document.getElementById('modal-log').style.display='flex';
+    : `<div class="lg-empty"><div class="lg-empty-icon">📞</div>${fuT('noLog')}</div>`;
+  body.innerHTML = summary + timeline;
+  var m = document.getElementById('modal-log');
+  m.classList.add('drawer');
+  m.style.display = 'flex';
+  // Close on ESC — a drawer-sized view deserves a keyboard shortcut.
+  document.addEventListener('keydown', _logEsc);
 }
-function closeLog(){ document.getElementById('modal-log').style.display='none'; }
+function _logEsc(ev){ if (ev.key === 'Escape') closeLog(); }
+function closeLog(){
+  var m = document.getElementById('modal-log');
+  m.style.display='none';
+  m.classList.remove('drawer');
+  document.removeEventListener('keydown', _logEsc);
+}
 
 /* ── Open-account (complete) inline form ── */
 function toggleOpen(id){
