@@ -69,6 +69,7 @@ Route::middleware(['auth:sanctum', 'active.user', 'force.pwd'])->group(function 
         Route::get('distinct',      [CommissionCardController::class, 'distinctValues'])
              ->middleware('permission:cards');
 
+        Route::get('counts',        [CommissionCardController::class, 'counts']);
         Route::get('summary',       [CommissionCardController::class, 'summary'])
              ->middleware('permission:reports');
 
@@ -194,6 +195,7 @@ Route::middleware(['auth:sanctum', 'active.user', 'force.pwd'])->group(function 
         Route::put('cards/{id}/complete', [CallCenterController::class, 'complete']);  // account opened
 
         // Listings
+        Route::get('pending-count',       [CallCenterController::class, 'pendingCount']); // lightweight badge count
         Route::get('pending',             [CallCenterController::class, 'pending']);   // branch: incoming
         Route::get('leads',               [CallCenterController::class, 'leads']);     // shared: follow-up list
         Route::get('cards/{id}/followups',[CallCenterController::class, 'followups']); // a lead's call log

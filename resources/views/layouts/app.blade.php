@@ -1941,9 +1941,12 @@ document.addEventListener('DOMContentLoaded', loadPendingBadge);
 setInterval(loadPendingBadge, 60000);
 
 // ── CC pending badge counter ───────────────────────────────
+// Uses the lightweight /cc/pending-count endpoint (one indexed COUNT(*)) so
+// sidebar refresh doesn't pull hundreds of pending cards + their relations
+// just to show a number. The full /cc/pending stays for the Pending screen.
 async function loadCcPendingCount() {
   try {
-    const r = await api('GET', '/cc/pending');
+    const r = await api('GET', '/cc/pending-count');
     const count = r?.count ?? 0;
     const badge = document.getElementById('sb-cc-pending');
     if (!badge) return;
@@ -1960,11 +1963,14 @@ document.addEventListener('DOMContentLoaded', loadCcPendingCount);
 setInterval(loadCcPendingCount, 60000);
 
 // ── Sidebar card counts (total / cc / modified) ────────────
-// Keeps the three nav badges populated and current on EVERY page, not just
-// the dashboard — hitting /cards/summary once on load and then every 60s.
+// Uses the lightweight /cards/counts endpoint (3 indexed COUNT(*) queries, no
+// joins, no leaderboards, no monthly/branch aggregations) so the sidebar
+// badge refresh — fired on EVERY page load and every 60s — stays cheap.
+// The full /cards/summary with all its aggregations remains for the dashboard
+// and reports where those numbers are actually consumed.
 async function loadSidebarCardCounts() {
   try {
-    const r = await api('GET', '/cards/summary');
+    const r = await api('GET', '/cards/counts');
     const tot = r?.totals || {};
     const setBadge = (id, val) => {
       const el = document.getElementById(id);

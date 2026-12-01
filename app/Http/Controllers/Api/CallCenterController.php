@@ -1037,6 +1037,23 @@ class CallCenterController extends Controller
     }
 
     // ── GET /api/cc/pending — Branch: cards awaiting action ────
+    // Lightweight sidebar-badge count — just the number of pending CC leads
+    // for this user's scope. Runs on every page load and every 60s, so it
+    // must stay cheap: one indexed COUNT(*) query, no eager-loading, no
+    // 500-row completed list. Replaces the full /cc/pending for badge use.
+    public function pendingCount(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $q = DB::table('commission_cards')
+            ->whereNull('deleted_at')
+            ->whereNotNull('cc_branch_id')
+            ->whereIn('cc_status', ['branch_pending', 'accepted', 'in_progress']);
+        if ($user->isScopedToBranch()) {
+            $q->where('branch_id', $user->branch_id);
+        }
+        return response()->json(['success' => true, 'count' => $q->count()]);
+    }
+
     public function pending(Request $request): JsonResponse
     {
         $user  = $request->user();

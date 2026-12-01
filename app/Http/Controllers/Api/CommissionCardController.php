@@ -337,6 +337,33 @@ class CommissionCardController extends Controller
     }
 
     // ── GET /api/cards/summary ────────────────────────────────
+    // Lightweight sidebar-badge counts — ONLY the 3 numbers the sidebar needs
+    // (total cards, CC cards, modified cards). Runs on every page load and every
+    // 60s in the layout, so it must stay cheap: three indexed COUNT(*) queries,
+    // no joins, no aggregations, no leaderboards. Replaces /cards/summary for
+    // the badge-refresh path only — reports still use /cards/summary.
+    public function counts(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $base = DB::table('commission_cards')->whereNull('deleted_at');
+        // Mirror /cards/summary's rule: exclude in-flight CC leads from the main
+        // "total accounts" count — they're not real accounts yet.
+        $leadStates = ['cc_pending','branch_pending','accepted','in_progress','rejected','declined'];
+        $applyScope = function ($q) use ($user) {
+            if ($user->isScopedToBranch()) $q->where('branch_id', $user->branchScopeId());
+            return $q;
+        };
+        $total = $applyScope((clone $base))
+            ->where(fn($w) => $w->whereNull('cc_status')->orWhereNotIn('cc_status', $leadStates))
+            ->count();
+        $cc    = $applyScope((clone $base))->whereNotNull('cc_branch_id')->count();
+        $mod   = $applyScope((clone $base))->where('status', 'modified')->count();
+        return response()->json([
+            'success' => true,
+            'totals'  => ['count' => $total, 'cc' => $cc, 'mod' => $mod],
+        ]);
+    }
+
     // Dashboard/report aggregates computed LIVE from commission_cards so they always
     // match the cards list. (The old pre-aggregated card_summaries table drifted out of
     // sync after CC actions / direct deletes, so it is no longer read here.)

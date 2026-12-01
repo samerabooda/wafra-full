@@ -54,20 +54,32 @@ class User extends Authenticatable
         return (int) ($this->branch_id ?? -1);
     }
 
+    // Per-request cache of "is my branch a CC branch?" — keyed by branch id so
+    // the layout's multiple isCallCenterStaff() / isCallCenterManager() calls
+    // on a single page incur AT MOST one Branch lookup instead of 3-4.
+    private static array $_branchIsCcCache = [];
+    private function branchIsCc(): bool
+    {
+        if (!$this->branch_id) return false;
+        $bid = (int) $this->branch_id;
+        if (array_key_exists($bid, self::$_branchIsCcCache)) return self::$_branchIsCcCache[$bid];
+        if ($this->relationLoaded('branch')) {
+            return self::$_branchIsCcCache[$bid] = (bool) ($this->branch?->is_call_center);
+        }
+        return self::$_branchIsCcCache[$bid] = (bool) \App\Models\Branch::whereKey($bid)->value('is_call_center');
+    }
+
     /** True if this user belongs to a Call-Center branch (or is Finance Admin). */
     public function isCallCenterStaff(): bool
     {
         if ($this->isFinanceAdmin()) return true;
-        if (!$this->branch_id) return false;
-        if ($this->relationLoaded('branch')) return (bool) ($this->branch?->is_call_center);
-        return (bool) \App\Models\Branch::whereKey($this->branch_id)->value('is_call_center');
+        return $this->branchIsCc();
     }
 
     /** True only if this user is the MANAGER of a Call-Center branch. */
     public function isCallCenterManager(): bool
     {
-        return $this->isBranchManager() && $this->branch_id
-            && (bool) \App\Models\Branch::whereKey($this->branch_id)->value('is_call_center');
+        return $this->isBranchManager() && $this->branchIsCc();
     }
 
     // ── Password Reset ─────────────────────────────────────────
