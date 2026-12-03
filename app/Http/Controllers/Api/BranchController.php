@@ -5,18 +5,33 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\{Branch, AccountType, AccountStatus, TradingType, ActivityLog};
 use Illuminate\Http\{Request, JsonResponse};
-use Illuminate\Support\Facades\{Validator, DB};
+use Illuminate\Support\Facades\{Validator, DB, Cache};
 use Illuminate\Validation\Rule;
 
 // ── BranchController ──────────────────────────────────────────
 class BranchController extends Controller
 {
+    // Branches list rarely changes but is fetched on every create/edit card form.
+    // Cache it for 10 minutes; invalidate on any branch write.
+    public const CACHE_KEY_LIST = 'branches:list:v1';
+    public const CACHE_TTL_LIST = 600; // 10 minutes
+
+    public static function bumpBranchesCache(): void
+    {
+        try { Cache::forget(self::CACHE_KEY_LIST); } catch (\Throwable $e) {}
+    }
+
     // GET /api/branches
     public function index(Request $request): JsonResponse
     {
-        $branches = Branch::withCount(['employees', 'commissionCards'])
-                          ->orderBy('code')
-                          ->get();
+        // The counts are display-only on the settings page; 10-min stale is fine
+        // and the branch form callers (every /cards/create load) just read id/name.
+        $branches = Cache::remember(self::CACHE_KEY_LIST, self::CACHE_TTL_LIST, function () {
+            return Branch::withCount(['employees', 'commissionCards'])
+                         ->orderBy('code')
+                         ->get()
+                         ->toArray();
+        });
 
         return response()->json(['success' => true, 'data' => $branches]);
     }
@@ -57,6 +72,7 @@ class BranchController extends Controller
         ]);
 
         ActivityLog::record('create_branch', $branch);
+        self::bumpBranchesCache();
 
         return response()->json([
             'success' => true,
@@ -90,6 +106,7 @@ class BranchController extends Controller
 
         $branch->update($request->only('code', 'name_ar', 'name_en', 'country', 'city', 'is_active', 'is_call_center'));
         ActivityLog::record('update_branch', $branch);
+        self::bumpBranchesCache();
 
         return response()->json(['success' => true, 'data' => $branch]);
     }
@@ -147,6 +164,7 @@ class BranchController extends Controller
 
         // invalidate the cards cache so the moved cards show up immediately
         if ($targetId) { try { \App\Http\Controllers\Api\CommissionCardController::bumpCardsVersion(); } catch (\Throwable $e) {} }
+        self::bumpBranchesCache();
 
         $target = $targetId ? Branch::find($targetId) : null;
         $msg = "✅ تم حذف الفرع \"{$branch->name_ar}\" نهائياً.";

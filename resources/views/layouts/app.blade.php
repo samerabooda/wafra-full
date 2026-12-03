@@ -1937,8 +1937,44 @@ async function loadPendingBadge() {
     }
   } catch(e) { /* silent */ }
 }
-document.addEventListener('DOMContentLoaded', loadPendingBadge);
-setInterval(loadPendingBadge, 60000);
+// ── Smart polling helper ───────────────────────────────────
+// Wraps a periodic badge refresh so it ONLY fires while the tab is visible,
+// and triggers a fresh fetch the moment the user comes back to the tab after
+// a long absence (otherwise stale numbers linger until the next interval
+// boundary). A single visibilitychange listener handles every poll registered.
+window.WgPoll = (function(){
+  var polls = [];
+  function tick(p){
+    if (document.visibilityState !== 'visible') return;
+    p.lastRun = Date.now();
+    try { p.fn(); } catch(e){}
+  }
+  function schedule(p){
+    if (p.timer) clearInterval(p.timer);
+    p.timer = setInterval(function(){ tick(p); }, p.intervalMs);
+  }
+  document.addEventListener('visibilitychange', function(){
+    if (document.visibilityState !== 'visible') return;
+    var now = Date.now();
+    polls.forEach(function(p){
+      // If more than one interval passed while hidden, refresh immediately
+      // so the sidebar numbers are accurate when the user comes back.
+      if (now - (p.lastRun||0) >= p.intervalMs) tick(p);
+    });
+  });
+  return {
+    register: function(fn, intervalMs){
+      var p = { fn: fn, intervalMs: intervalMs, lastRun: 0, timer: null };
+      polls.push(p);
+      // Fire once immediately (if visible), then schedule.
+      if (document.visibilityState === 'visible') tick(p);
+      schedule(p);
+      return p;
+    }
+  };
+})();
+
+document.addEventListener('DOMContentLoaded', function(){ WgPoll.register(loadPendingBadge, 60000); });
 
 // ── CC pending badge counter ───────────────────────────────
 // Uses the lightweight /cc/pending-count endpoint (one indexed COUNT(*)) so
@@ -1958,9 +1994,8 @@ async function loadCcPendingCount() {
     }
   } catch(e) { /* silent */ }
 }
-// Load once on page ready, then refresh every 60s
-document.addEventListener('DOMContentLoaded', loadCcPendingCount);
-setInterval(loadCcPendingCount, 60000);
+// Pages-visible-only polling (see WgPoll above) — no CPU/network waste on background tabs.
+document.addEventListener('DOMContentLoaded', function(){ WgPoll.register(loadCcPendingCount, 60000); });
 
 // ── Sidebar card counts (total / cc / modified) ────────────
 // Uses the lightweight /cards/counts endpoint (3 indexed COUNT(*) queries, no
@@ -1984,8 +2019,7 @@ async function loadSidebarCardCounts() {
     setBadge('sb-mod-count',   tot.mod);
   } catch(e) { /* silent */ }
 }
-document.addEventListener('DOMContentLoaded', loadSidebarCardCounts);
-setInterval(loadSidebarCardCounts, 60000);
+document.addEventListener('DOMContentLoaded', function(){ WgPoll.register(loadSidebarCardCounts, 60000); });
 
 // ── Manager notification bell (per-user, accurate tracker) ──
 (function(){
@@ -2059,8 +2093,12 @@ setInterval(loadSidebarCardCounts, 60000);
   document.addEventListener('click',function(e){
     var w=document.getElementById('nb-wrap'); if(w&&popOpen&&!w.contains(e.target)){popOpen=false;var p=document.getElementById('nb-pop');if(p)p.style.display='none';}
   });
-  document.addEventListener('DOMContentLoaded',poll);
-  poll(); setInterval(poll,30000);
+  // Visibility-aware poll: no 30s notification refresh runs while the tab
+  // is backgrounded — on return, if ≥30s passed, an immediate refresh fires.
+  document.addEventListener('DOMContentLoaded', function(){
+    if (window.WgPoll) WgPoll.register(poll, 30000);
+    else { poll(); setInterval(poll, 30000); }   // fallback if helper loaded late
+  });
 })();
 </script>
 
