@@ -45,7 +45,7 @@
       </div>
       <div class="form-group">
         <label class="form-label" id="edt-lbl-bcomm">عمولة البروكر</label>
-        <input type="number" id="ec-bc" class="form-control" step="0.5" min="0" max="100" inputmode="decimal">
+        <input type="number" id="ec-bc" class="form-control" step="0.5" min="0" max="100" inputmode="decimal" onfocus="this.select()">
       </div>
     </div>
     <div class="form-row">
@@ -55,7 +55,7 @@
       </div>
       <div class="form-group">
         <label class="form-label" id="edt-lbl-mcomm">عمولة المسوّق الداخلي 1</label>
-        <input type="number" id="ec-mc" class="form-control" step="0.5" min="0" max="100" inputmode="decimal">
+        <input type="number" id="ec-mc" class="form-control" step="0.5" min="0" max="100" inputmode="decimal" onfocus="this.select()">
       </div>
     </div>
     <div class="form-row">
@@ -65,7 +65,7 @@
       </div>
       <div class="form-group">
         <label class="form-label" id="edt-lbl-ext2c">عمولة المسوّق الداخلي 2</label>
-        <input type="number" id="ec-ec2" class="form-control" step="0.5" min="0" max="100" inputmode="decimal">
+        <input type="number" id="ec-ec2" class="form-control" step="0.5" min="0" max="100" inputmode="decimal" onfocus="this.select()">
       </div>
     </div>
     <div class="form-row" style="background:rgba(123,104,238,.05);border:1px solid rgba(123,104,238,.15);border-radius:9px;padding:12px;margin-bottom:12px">
@@ -75,7 +75,7 @@
       </div>
       <div class="form-group" style="margin-bottom:0">
         <label class="form-label" id="edt-lbl-ext1c">عمولة المسوّق الخارجي</label>
-        <input type="number" id="ec-ec1" class="form-control" step="0.5" min="0" max="100" inputmode="decimal">
+        <input type="number" id="ec-ec1" class="form-control" step="0.5" min="0" max="100" inputmode="decimal" onfocus="this.select()">
       </div>
     </div>
     <div class="form-row" style="background:rgba(245,168,40,.07);border:1px solid rgba(245,168,40,.25);border-radius:9px;padding:12px;margin-bottom:12px">
@@ -91,7 +91,7 @@
       </div>
       <div class="form-group" style="margin-bottom:0">
         <label class="form-label" id="edt-lbl-refc">عمولة الإحالة</label>
-        <input type="number" id="ec-refc" class="form-control" step="0.5" min="0" max="100" inputmode="decimal">
+        <input type="number" id="ec-refc" class="form-control" step="0.5" min="0" max="100" inputmode="decimal" onfocus="this.select()">
       </div>
     </div>
     <div class="form-row" style="background:rgba(58,157,181,.06);border:1px solid rgba(58,157,181,.22);border-radius:9px;padding:12px;margin-bottom:12px">
@@ -135,11 +135,11 @@
     <div class="form-row">
       <div class="form-group">
         <label class="form-label" id="edt-lbl-dep">إيداع فتح الحساب</label>
-        <input type="number" id="ec-dep" class="form-control" min="0">
+        <input type="number" id="ec-dep" class="form-control" min="0" onfocus="this.select()">
       </div>
       <div class="form-group">
         <label class="form-label" id="edt-lbl-mon">الإيداع الشهري المتوقع</label>
-        <input type="number" id="ec-mon" class="form-control" min="0">
+        <input type="number" id="ec-mon" class="form-control" min="0" onfocus="this.select()">
       </div>
     </div>
     <div class="form-group">
@@ -400,6 +400,17 @@ async function saveEdit(){
   if(!ecCardId){toast(edt('errNoCard'),'error');return;}
   const reason=document.getElementById('ec-reason').value;
   if(!reason){toast(edt('errNoReason'),'error');return;}
+  // Panel is a <div>, not a <form>, so HTML5 validation never fires on its
+  // own. Walk each input/select/textarea and ask each for its validity —
+  // the first that fails gets focused with its native bubble, we bail out.
+  // Honours every min/max/step/pattern attribute without listing fields here.
+  var _panel = document.getElementById('ec-panel');
+  if (_panel) {
+    var _fields = _panel.querySelectorAll('input, select, textarea');
+    for (var _i = 0; _i < _fields.length; _i++) {
+      if (!_fields[_i].checkValidity()) { _fields[_i].reportValidity(); return; }
+    }
+  }
   const r=await api('PUT',`/cards/${ecCardId}`,{
     broker_id:parseInt(document.getElementById('ec-broker').value)||null,
     broker_commission:parseFloat(document.getElementById('ec-bc').value)||0,

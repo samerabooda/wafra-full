@@ -415,7 +415,7 @@
         </div>
         <div class="form-group">
           <label class="form-label">👤 عمولة موظف مركز الاتصال / CC Agent Commission</label>
-          <input type="number" id="nc-agent-comm" class="form-control" value="0" min="0" step="0.5">
+          <input type="number" id="nc-agent-comm" class="form-control" value="0" min="0" step="0.5" onfocus="this.select()">
         </div>
       </div>
       <div class="form-row">
@@ -459,11 +459,11 @@
       <div class="form-row">
         <div class="form-group">
           <label class="form-label" id="nc-lbl-dep">💰 الإيداع المتوقع لفتح الحساب / Expected Deposit</label>
-          <input type="number" id="nc-dep" class="form-control" value="0" min="0" step="100">
+          <input type="number" id="nc-dep" class="form-control" value="0" min="0" step="100" onfocus="this.select()">
         </div>
         <div class="form-group">
           <label class="form-label" id="nc-lbl-mgrcomm">👩‍💼 عمولة مديرة مركز الاتصال / CC Manager Commission</label>
-          <input type="number" id="nc-mgr-comm" class="form-control" value="0" min="0" step="0.5">
+          <input type="number" id="nc-mgr-comm" class="form-control" value="0" min="0" step="0.5" onfocus="this.select()">
         </div>
       </div>
       <div class="form-group">
