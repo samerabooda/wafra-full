@@ -129,27 +129,50 @@ class CommissionCardController extends Controller
         // Values are RAW (ids / strings / rounded numbers), with '__blank__' = NULL/empty.
         $this->applyColumnFilters($base, $request->input('colf'));
 
-        // ── Aggregates over the WHOLE filtered set (one fast SQL row) ──
-        $agg = (clone $base)->selectRaw(
-            'COUNT(*) cnt, '.
-            'COALESCE(SUM(initial_deposit),0) dep, COALESCE(SUM(monthly_deposit),0) mon, '.
-            'COALESCE(SUM(broker_commission),0) bc, COALESCE(SUM(marketer_commission),0) mc, '.
-            'COALESCE(SUM(ext_commission1),0)+COALESCE(SUM(ext_commission2),0) ec, '.
-            "SUM(CASE WHEN status='modified'  THEN 1 ELSE 0 END) modc, ".
-            'SUM(CASE WHEN cc_branch_id IS NOT NULL THEN 1 ELSE 0 END) ccc, '.
-            "SUM(CASE WHEN account_kind='new' THEN 1 ELSE 0 END) newc, ".
-            "SUM(CASE WHEN account_kind='sub' THEN 1 ELSE 0 END) subc"
-        )->first();
-        $total = (int) ($agg->cnt ?? 0);
+        // ── Page + per-page guards ─────────────────────────────────
+        // Normal browsing: default 100 / cap 1000. Excel export signals
+        // its intent with ?export=1, which raises the cap to 50k — enough
+        // for ~5x the current live volume while still preventing a runaway
+        // fetch if a URL param is ever typed wrong. 100,000 was a loaded
+        // gun: at 8.9k cards today it happened to return the full table
+        // in one shot, which does not scale.
+        $page     = max(1, (int)($request->page ?? 1));
+        $isExport = $request->boolean('export');
+        $capPer   = $isExport ? 50000 : 1000;
+        $per      = max(min((int)($request->per ?? 100), $capPer), 10);
 
-        // ── Top broker & branch (for insights) — small GROUP BY ──
-        $topBroker = (clone $base)->leftJoin('employees as e','c.broker_id','=','e.id')
-            ->whereNotNull('c.broker_id')->groupBy('e.name')
-            ->selectRaw('e.name nm, COUNT(*) ct, COALESCE(SUM(c.broker_commission),0) comm')
-            ->orderByDesc('ct')->limit(1)->first();
-        $topBranch = (clone $base)->leftJoin('branches as br2','c.branch_id','=','br2.id')
-            ->groupBy('br2.name_ar')->selectRaw('br2.name_ar nm, COUNT(*) ct')
-            ->orderByDesc('ct')->limit(1)->first();
+        // ── Aggregates over the WHOLE filtered set — only compute on page 1.
+        //    Totals, count and "top broker/branch" do NOT change between
+        //    pages of the same filter set, so recomputing them per page was
+        //    just wasted work. The client caches whatever page-1 sent and
+        //    reuses it for later pages until the filter chain changes.
+        $wantKpis = ($page === 1);
+        if ($wantKpis) {
+            $agg = (clone $base)->selectRaw(
+                'COUNT(*) cnt, '.
+                'COALESCE(SUM(initial_deposit),0) dep, COALESCE(SUM(monthly_deposit),0) mon, '.
+                'COALESCE(SUM(broker_commission),0) bc, COALESCE(SUM(marketer_commission),0) mc, '.
+                'COALESCE(SUM(ext_commission1),0)+COALESCE(SUM(ext_commission2),0) ec, '.
+                "SUM(CASE WHEN status='modified'  THEN 1 ELSE 0 END) modc, ".
+                'SUM(CASE WHEN cc_branch_id IS NOT NULL THEN 1 ELSE 0 END) ccc, '.
+                "SUM(CASE WHEN account_kind='new' THEN 1 ELSE 0 END) newc, ".
+                "SUM(CASE WHEN account_kind='sub' THEN 1 ELSE 0 END) subc"
+            )->first();
+            $topBroker = (clone $base)->leftJoin('employees as e','c.broker_id','=','e.id')
+                ->whereNotNull('c.broker_id')->groupBy('e.name')
+                ->selectRaw('e.name nm, COUNT(*) ct, COALESCE(SUM(c.broker_commission),0) comm')
+                ->orderByDesc('ct')->limit(1)->first();
+            $topBranch = (clone $base)->leftJoin('branches as br2','c.branch_id','=','br2.id')
+                ->groupBy('br2.name_ar')->selectRaw('br2.name_ar nm, COUNT(*) ct')
+                ->orderByDesc('ct')->limit(1)->first();
+        } else {
+            // Page 2+: still need the total so the pager can build its pages,
+            // but skip the aggregates + leaderboards (the client has them from page 1).
+            $cntRow = (clone $base)->selectRaw('COUNT(*) cnt')->first();
+            $agg = (object) ['cnt' => $cntRow->cnt ?? 0];
+            $topBroker = null; $topBranch = null;
+        }
+        $total = (int) ($agg->cnt ?? 0);
 
         // ── Sorting (whitelist → safe to interpolate into orderByRaw) ──
         $sortMap = [
@@ -165,11 +188,6 @@ class CommissionCardController extends Controller
         ];
         $sort = $sortMap[$request->sort] ?? 'c.month_date';
         $dir  = strtolower((string)$request->dir) === 'asc' ? 'asc' : 'desc';
-
-        // ── Page of rows (with names via join) ──
-        $page = max(1, (int)($request->page ?? 1));
-        // No upper cap on the number of cards — load the full set in one request.
-        $per  = max((int)($request->per ?? 100000), 10);
 
         // Filter dropdown options — only on the first page (cheap, sent once).
         $months = []; $brokers = [];
@@ -198,23 +216,30 @@ class CommissionCardController extends Controller
                 'bk.name as broker_name','mk.name as marketer_name','m2.name as marketer2_name',
             ], CommissionCard::hasAcquisitionCol() ? ['c.acquisition_type'] : []));
 
-        return response()->json([
+        // totals / top_broker / top_branch are only sent on page 1 (see the KPI
+        // skip above). The client caches whatever page-1 returned and reuses
+        // it across page flips; a filter change restarts at page=1 so the
+        // cached values stay accurate.
+        $resp = [
             'success' => true,
             'rows'    => $rows,
             'total'   => $total,
             'page'    => $page,
             'per'     => $per,
-            'totals'  => [
+            'scope'   => $user->isScopedToBranch() ? ($user->branch?->name_ar ?? 'فرعك') : 'جميع الفروع',
+        ];
+        if ($wantKpis) {
+            $resp['totals'] = [
                 'dep'=>round((float)$agg->dep,2),'mon'=>round((float)$agg->mon,2),
                 'bc'=>round((float)$agg->bc,2),'mc'=>round((float)$agg->mc,2),'ec'=>round((float)$agg->ec,2),
                 'mod'=>(int)$agg->modc,'cc'=>(int)$agg->ccc,'new'=>(int)$agg->newc,'sub'=>(int)$agg->subc,
-            ],
-            'top_broker' => $topBroker ? ['name'=>$topBroker->nm,'count'=>(int)$topBroker->ct,'comm'=>round((float)$topBroker->comm,2)] : null,
-            'top_branch' => $topBranch ? ['name'=>$topBranch->nm,'count'=>(int)$topBranch->ct] : null,
-            'months'  => $months,
-            'brokers' => $brokers,
-            'scope'   => $user->isScopedToBranch() ? ($user->branch?->name_ar ?? 'فرعك') : 'جميع الفروع',
-        ]);
+            ];
+            $resp['top_broker'] = $topBroker ? ['name'=>$topBroker->nm,'count'=>(int)$topBroker->ct,'comm'=>round((float)$topBroker->comm,2)] : null;
+            $resp['top_branch'] = $topBranch ? ['name'=>$topBranch->nm,'count'=>(int)$topBranch->ct] : null;
+            $resp['months']  = $months;
+            $resp['brokers'] = $brokers;
+        }
+        return response()->json($resp);
         } catch (\Throwable $e) {
             \Log::error('fastList failed: '.$e->getMessage().' @ '.basename($e->getFile()).':'.$e->getLine());
             return response()->json(['success'=>false,'message'=>'تعذّر تحميل البيانات، حاول مرة أخرى.'], 500);

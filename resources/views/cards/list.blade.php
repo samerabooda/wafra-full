@@ -226,10 +226,13 @@ window.addEventListener('error', function(ev){
     }).join('')+'<th style="cursor:default"></th>';
   }
   // Sorting + filtering now happen ON THE SERVER (true pagination, scales to any size).
-  window.kSort=function(k){if(SK===k)SD=SD==='asc'?'desc':'asc';else{SK=k;SD='asc';}PG=1;head();fetchPage();};
-  window.kDeb=function(){clearTimeout(timer);timer=setTimeout(function(){PG=1;fetchPage();},350);};
-  window.kRender=function(){PG=1;fetchPage();};
-  window.kClear=function(){CFV={};SK='month';SD='desc';head();PG=1;fetchPage();};
+  // Filter / sort changes invalidate the cached page-1 KPIs so the next
+  // fetchPage asks the server to resend them. Pure page-flips (kGoPage)
+  // do NOT invalidate — the cached totals are correct for the filter set.
+  window.kSort=function(k){if(SK===k)SD=SD==='asc'?'desc':'asc';else{SK=k;SD='asc';}PG=1;invalidateKpiCache();head();fetchPage();};
+  window.kDeb=function(){clearTimeout(timer);timer=setTimeout(function(){PG=1;invalidateKpiCache();fetchPage();},350);};
+  window.kRender=function(){PG=1;invalidateKpiCache();fetchPage();};
+  window.kClear=function(){CFV={};SK='month';SD='desc';head();PG=1;invalidateKpiCache();fetchPage();};
   // ── Excel-style AutoFilter: each column header opens a sort + searchable checklist popup ──
   // CFV: col -> array of RAW selected values ('__blank__' = NULL/empty). Sent to the server as colf.
   var CFV={};
@@ -307,13 +310,13 @@ window.addEventListener('error', function(ev){
   window.kTick=function(cb){var v=cb.getAttribute('data-v');if(cb.checked)KFWORK.add(v);else KFWORK['delete'](v);_kfCnt();};
   window.kMenuAll=function(ck){KFWORK=ck?new Set(KFITEMS.map(function(it){return String(it.v);})):new Set();renderList();};
   window.kMenuSearch=function(v){KFSEARCH=v;renderList();};
-  window.kMenuSort=function(dir){SK=KFCOL;SD=dir;document.getElementById('k-fmenu').style.display='none';PG=1;head();fetchPage();};
+  window.kMenuSort=function(dir){SK=KFCOL;SD=dir;document.getElementById('k-fmenu').style.display='none';PG=1;invalidateKpiCache();head();fetchPage();};
   window.kMenuApply=function(){
     if(KFWORK.size===KFITEMS.length){delete CFV[KFCOL];}        // all selected → no filter
     else if(KFWORK.size===0){CFV[KFCOL]=['__none__'];}          // none selected → match nothing
     else{CFV[KFCOL]=Array.from(KFWORK);}
-    document.getElementById('k-fmenu').style.display='none';PG=1;head();fetchPage();};
-  window.kMenuClear=function(){delete CFV[KFCOL];document.getElementById('k-fmenu').style.display='none';PG=1;head();fetchPage();};
+    document.getElementById('k-fmenu').style.display='none';PG=1;invalidateKpiCache();head();fetchPage();};
+  window.kMenuClear=function(){delete CFV[KFCOL];document.getElementById('k-fmenu').style.display='none';PG=1;invalidateKpiCache();head();fetchPage();};
   window.kGoPage=function(p){PG=p;fetchPage();var sc=document.querySelector('.k-scroll');if(sc)sc.scrollTop=0;window.scrollTo({top:0,behavior:'smooth'});};
 
   function buildPager(total){
@@ -373,6 +376,14 @@ window.addEventListener('error', function(ev){
     return qs;
   }
   var _seq=0;
+  // Cache of page-1 KPIs across page flips. Totals / top broker / top branch
+  // DON'T change between pages of the same filter set; the server now sends
+  // them only on page=1, so we hold onto them here and reuse until the filter
+  // chain changes (invalidateKpiCache() below). A filter change always
+  // restarts at page 1, so the next fetch refills the cache naturally.
+  var _kpiCache = null;    // { tot, top_broker, top_branch, months, brokers, scope }
+  function invalidateKpiCache(){ _kpiCache = null; optsDone = false; }
+
   function fetchPage(){   // fetch ONE server page for the current sort/filter set
     var body=document.getElementById('k-body');
     if(body)body.innerHTML='<tr><td colspan="15" style="text-align:center;padding:40px"><span class="k-spin"></span></td></tr>';
@@ -380,9 +391,20 @@ window.addEventListener('error', function(ev){
     api('GET','/cards?'+buildQS(PG,PER)).then(function(r){
       if(my!==_seq)return;                                   // a newer request superseded this one
       if(r&&r.success&&r.rows){
-        LAST=r; ROWS=r.rows; TOT=r.totals||{}; TOTAL=num(r.total);
-        var sc=document.getElementById('k-scope');if(sc)sc.textContent=r.scope||'';
-        if(!optsDone&&(r.months||r.brokers)){populateOpts(r);optsDone=true;}
+        LAST=r; ROWS=r.rows; TOTAL=num(r.total);
+        // On page 1 the server sends totals, top_broker, top_branch, months, brokers, scope.
+        // On page 2+ it omits them — we read from the cache we captured on page 1.
+        if (r.totals) {
+          _kpiCache = {
+            tot: r.totals||{}, top_broker: r.top_broker||null, top_branch: r.top_branch||null,
+            months: r.months, brokers: r.brokers, scope: r.scope||''
+          };
+        }
+        var cache = _kpiCache || {};
+        TOT = cache.tot || {};
+        LAST.top_broker = cache.top_broker; LAST.top_branch = cache.top_branch;
+        var sc=document.getElementById('k-scope'); if(sc) sc.textContent = cache.scope || r.scope || '';
+        if(!optsDone && (cache.months||cache.brokers)){populateOpts(cache); optsDone=true;}
         var pages=Math.max(1,Math.ceil(TOTAL/PER));
         if(PG>pages&&pages>=1){PG=pages;return fetchPage();}   // clamp page after a filter shrinks the set
         applyView();
@@ -516,12 +538,16 @@ window.addEventListener('error', function(ev){
     setTimeout(function(){ if(pop.parentNode) pop.remove(); }, 4500);
   };
 
-  // Excel export: fetch ALL rows matching the current filters/sort from the server, then export.
+  // Excel export: fetch the WHOLE filtered set from the server in one request.
+  // We signal export intent with &export=1 so the server raises its per-page
+  // cap (normal browsing is capped at 1000; export can pull up to 50k). The
+  // server's own filters/sort/column-filters apply exactly as they do to the
+  // on-screen table, so the download reflects what the user is looking at.
   window.kExcel=function(){
     var isEn=L()==='en';
     if(!TOTAL){if(window.toast)toast(t('noExp'),'error');return;}
     if(window.toast)toast(isEn?'Preparing export…':'جاري تجهيز التصدير…','info');
-    api('GET','/cards?'+buildQS(1,100000)).then(function(r){
+    api('GET','/cards?'+buildQS(1,50000)+'&export=1').then(function(r){
       var all=(r&&r.rows)||[];
       if(!all.length){if(window.toast)toast(t('noExp'),'error');return;}
       var hdr=isEn?['#','Account','Broker','B.Comm','Marketer1','M1.Comm','Marketer2','M2.Comm','Referral','Ref.Comm','Opening Month','Initial Deposit','Kind','Branch']:['#','الحساب','البروكر','ع.بروكر','المسوّق1','ع.مسوّق1','المسوّق2','ع.مسوّق2','الإحالة','ع.الإحالة','شهر الفتح','الإيداع الأولي','النوع','الفرع'];
