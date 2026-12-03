@@ -134,8 +134,11 @@ class CallCenterController extends Controller
             'client_phone'        => ['required', 'regex:/^\d{6,15}$/'],
             'client_country_code' => 'nullable|string|max:8',
             'client_source'       => 'nullable|string|max:120',
-            'cc_agent_commission'   => 'nullable|numeric|min:0',
-            'cc_manager_commission' => 'nullable|numeric|min:0',
+            // Safety-net cap: $100/lot catches concatenation / paste-into-wrong-field
+            // errors without blocking the $7/lot business cap, which the over-limit
+            // panel flags for manual review per Salah's rule.
+            'cc_agent_commission'   => 'nullable|numeric|min:0|max:100',
+            'cc_manager_commission' => 'nullable|numeric|min:0|max:100',
             'initial_deposit'   => 'nullable|numeric|min:0',
         ], [
             'parent_account.required_if' => 'يجب كتابة رقم الحساب الأساسي للحساب الفرعي.',
@@ -143,6 +146,8 @@ class CallCenterController extends Controller
             'account_number.regex'       => 'رقم الحساب يجب أن يتكوّن من 6 أرقام بالضبط.',
             'client_phone.required'      => 'رقم هاتف العميل إلزامي — هو أساس بناء الكرت.',
             'client_phone.regex'         => 'رقم الهاتف يجب أن يكون أرقامًا فقط (6–15 رقمًا) بدون كود الدولة.',
+            'cc_agent_commission.max'    => 'قيمة عمولة الوكيل غير معقولة. تحقّق من الرقم.',
+            'cc_manager_commission.max'  => 'قيمة عمولة المدير غير معقولة. تحقّق من الرقم.',
         ]);
         if ($v->fails()) {
             return response()->json(['success' => false, 'errors' => $v->errors()], 422);
@@ -272,14 +277,16 @@ class CallCenterController extends Controller
             'client_phone'        => ['sometimes', 'required', 'regex:/^\d{6,15}$/'],
             'client_country_code' => 'nullable|string|max:8',
             'client_source'       => 'nullable|string|max:120',
-            'cc_agent_commission'   => 'nullable|numeric|min:0',
-            'cc_manager_commission' => 'nullable|numeric|min:0',
+            'cc_agent_commission'   => 'nullable|numeric|min:0|max:100',
+            'cc_manager_commission' => 'nullable|numeric|min:0|max:100',
             'initial_deposit'   => 'nullable|numeric|min:0',
         ], [
             'parent_account.required_if' => 'يجب كتابة رقم الحساب الأساسي للحساب الفرعي.',
             'parent_account.regex'       => 'رقم الحساب الأساسي يجب أن يتكوّن من 6 أرقام بالضبط.',
             'account_number.regex'       => 'رقم الحساب يجب أن يتكوّن من 6 أرقام بالضبط.',
             'client_phone.regex'         => 'رقم الهاتف يجب أن يكون أرقامًا فقط (6–15 رقمًا) بدون كود الدولة.',
+            'cc_agent_commission.max'    => 'قيمة عمولة الوكيل غير معقولة. تحقّق من الرقم.',
+            'cc_manager_commission.max'  => 'قيمة عمولة المدير غير معقولة. تحقّق من الرقم.',
         ]);
         if ($v->fails()) return response()->json(['success' => false, 'errors' => $v->errors()], 422);
 
@@ -658,23 +665,30 @@ class CallCenterController extends Controller
             // the lead converted into a real account.
             'account_number'      => ['required', 'regex:/^\d{6}$/'],
             'broker_id'           => 'nullable|exists:employees,id',   // null = Self (the branch)
-            'broker_commission'   => 'nullable|numeric|min:0',
+            'broker_commission'   => 'nullable|numeric|min:0|max:100',
             'marketer_id'         => 'nullable|exists:employees,id',
-            'marketer_commission' => 'nullable|numeric|min:0',
+            'marketer_commission' => 'nullable|numeric|min:0|max:100',
             'ext_marketer1_id'    => 'nullable|exists:employees,id',
-            'ext_commission1'     => 'nullable|numeric|min:0',
+            'ext_commission1'     => 'nullable|numeric|min:0|max:100',
             'ext_marketer2_id'    => 'nullable|exists:employees,id',
-            'ext_commission2'     => 'nullable|numeric|min:0',
+            'ext_commission2'     => 'nullable|numeric|min:0|max:100',
             'referral_account'    => ['nullable', 'regex:/^\d{6}$/'],
-            'referral_commission' => 'nullable|numeric|min:0',
+            'referral_commission' => 'nullable|numeric|min:0|max:100',
             'initial_deposit'     => 'required|numeric|min:0',
             'monthly_deposit'     => 'nullable|numeric|min:0',
-            'forex_commission'    => 'nullable|numeric|min:0',
-            'futures_commission'  => 'nullable|numeric|min:0',
+            'forex_commission'    => 'nullable|numeric|min:0|max:500',
+            'futures_commission'  => 'nullable|numeric|min:0|max:500',
         ], [
             'account_number.required' => 'رقم الحساب إلزامي عند فتح الحساب.',
             'account_number.regex'    => 'رقم الحساب يجب أن يتكوّن من 6 أرقام بالضبط.',
             'referral_account.regex'  => 'رقم حساب المُحيل يجب أن يتكوّن من 6 أرقام بالضبط.',
+            'broker_commission.max'   => 'قيمة عمولة البروكر غير معقولة. تحقّق من الرقم.',
+            'marketer_commission.max' => 'قيمة عمولة المسوّق غير معقولة. تحقّق من الرقم.',
+            'ext_commission1.max'     => 'قيمة عمولة المسوّق الخارجي غير معقولة. تحقّق من الرقم.',
+            'ext_commission2.max'     => 'قيمة عمولة المسوّق الداخلي الثاني غير معقولة. تحقّق من الرقم.',
+            'referral_commission.max' => 'قيمة عمولة المُحيل غير معقولة. تحقّق من الرقم.',
+            'forex_commission.max'    => 'قيمة Forex غير معقولة. القيمة النموذجية حوالي $8 للوت.',
+            'futures_commission.max'  => 'قيمة Futures غير معقولة. القيمة النموذجية حوالي $8 للوت.',
         ]);
         if ($v->fails()) {
             return response()->json(['success' => false, 'errors' => $v->errors()], 422);

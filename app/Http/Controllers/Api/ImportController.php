@@ -91,12 +91,18 @@ class ImportController extends Controller
             return false;
         };
 
-        // A per-lot commission is never in the millions. A misaligned cell (an account number
-        // landing in a commission column) overflows decimal(8,2) and kills the whole row →
-        // treat any absurd commission value as 0 instead of failing the import.
+        // A per-lot commission is never above $100 in reality — $7 is the stated
+        // business cap, the highest value ever observed in production is $8. Any
+        // value above $100 is a column-misalignment / paste-into-wrong-cell error
+        // (classic case: a 6-digit account number landed in a commission column);
+        // treat it as 0 so the batch imports instead of exploding on decimal(8,2)
+        // overflow, and let the over-limit panel flag the row for correction.
+        //
+        // Threshold intentionally matches the server-side validation cap on
+        // CommissionCardController::validationRules() — two gates, same number.
         $commVal = function ($v) {
             $v = (float) preg_replace('/[,\s\$%]/', '', (string) $v);
-            return (abs($v) > 999999) ? 0.0 : round($v, 2);
+            return (abs($v) > 100) ? 0.0 : round($v, 2);
         };
 
         // Auto-define an employee from a broker/marketer column value.

@@ -1291,28 +1291,50 @@ class CommissionCardController extends Controller
             'account_status_id'=>'nullable|exists:account_statuses,id','trading_type_id'=>'nullable|exists:trading_types,id',
             'account_kind'=>'nullable|in:new,sub','parent_account'=>'nullable|regex:/^\\d{6}$/',
             'acquisition_type'=>'nullable|in:prospected,walk_in',
-            'broker_id'=>'nullable|exists:employees,id','broker_commission'=>'nullable|numeric|min:0',
-            'marketer_id'=>'nullable|exists:employees,id','marketer_commission'=>'nullable|numeric|min:0',
-            'ext_marketer1_id'=>'nullable|exists:employees,id','ext_commission1'=>'nullable|numeric|min:0',
-            'ext_marketer2_id'=>'nullable|exists:employees,id','ext_commission2'=>'nullable|numeric|min:0',
+            // Per-lot employee commissions: cap at $100 as a data-correctness guard.
+            // Business cap is $7/lot (Salah 2026-12-03): $100 is a 12x cushion above
+            // the highest value ever seen in production (~$8 on referral), and catches
+            // the 2.7M-dollar overflow kind of error (field concatenation or paste-into-
+            // wrong-column) without blocking any legitimate edit. Over-$7 cards stay
+            // in the over-limit panel for manual review per Salah's rule.
+            'broker_id'=>'nullable|exists:employees,id','broker_commission'=>'nullable|numeric|min:0|max:100',
+            'marketer_id'=>'nullable|exists:employees,id','marketer_commission'=>'nullable|numeric|min:0|max:100',
+            'ext_marketer1_id'=>'nullable|exists:employees,id','ext_commission1'=>'nullable|numeric|min:0|max:100',
+            'ext_marketer2_id'=>'nullable|exists:employees,id','ext_commission2'=>'nullable|numeric|min:0|max:100',
             // Optional CC fields — populated when the CC branch manager opens a card directly
             // for the CC branch itself (/cards/create?cc=1). cc_branch_id typically equals
             // branch_id in that case.
-            'cc_branch_id'=>'nullable|exists:branches,id','cc_manager_commission'=>'nullable|numeric|min:0',
-            'referral_account'=>'nullable|regex:/^\\d{6}$/','referral_commission'=>'nullable|numeric|min:0',
-            'forex_commission'=>'nullable|numeric|min:0','futures_commission'=>'nullable|numeric|min:0',
+            'cc_branch_id'=>'nullable|exists:branches,id','cc_manager_commission'=>'nullable|numeric|min:0|max:100',
+            'referral_account'=>'nullable|regex:/^\\d{6}$/','referral_commission'=>'nullable|numeric|min:0|max:100',
+            // Forex / futures are per-lot FIRM rates (not per-person commissions). They
+            // sit in the $8 range in production; cap at a far wider $500 so a mistyped
+            // decimal still gets caught (e.g. someone typing "80" meaning "8.0").
+            'forex_commission'=>'nullable|numeric|min:0|max:500','futures_commission'=>'nullable|numeric|min:0|max:500',
             'initial_deposit'=>'nullable|numeric|min:0','monthly_deposit'=>'nullable|numeric|min:0',
             'notes'=>'nullable|string|max:2000',
         ];
     }
 
-    /** Arabic messages for the 6-digit account-number rules. */
+    /** Arabic messages for the 6-digit account-number rules + the $100/lot cap. */
     private function validationMessages(): array
     {
+        // The cap message is deliberately generic: "commission exceeded the allowed
+        // ceiling". It's a safety-net cap ($100) catching data-entry errors — not the
+        // business rule ($7). Keeping the message neutral avoids confusing a user
+        // who legitimately entered $8 by telling them "$7 limit".
+        $comm = 'قيمة العمولة غير معقولة. تحقّق من الرقم — ربّما تمّ خلط رقم الحساب أو قيمة أخرى في حقل العمولة.';
         return [
             'account_number.regex'   => 'رقم الحساب يجب أن يتكوّن من 6 أرقام بالضبط.',
             'parent_account.regex'   => 'رقم الحساب الأساسي يجب أن يتكوّن من 6 أرقام بالضبط.',
             'referral_account.regex' => 'رقم حساب المُحيل يجب أن يتكوّن من 6 أرقام بالضبط.',
+            'broker_commission.max'     => $comm,
+            'marketer_commission.max'   => $comm,
+            'ext_commission1.max'       => $comm,
+            'ext_commission2.max'       => $comm,
+            'cc_manager_commission.max' => $comm,
+            'referral_commission.max'   => $comm,
+            'forex_commission.max'      => 'قيمة Forex غير معقولة. القيمة النموذجية حوالي $8 للوت.',
+            'futures_commission.max'    => 'قيمة Futures غير معقولة. القيمة النموذجية حوالي $8 للوت.',
         ];
     }
 
