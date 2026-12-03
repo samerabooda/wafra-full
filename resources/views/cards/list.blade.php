@@ -540,14 +540,25 @@ window.addEventListener('error', function(ev){
 
   // Excel export: fetch the WHOLE filtered set from the server in one request.
   // We signal export intent with &export=1 so the server raises its per-page
-  // cap (normal browsing is capped at 1000; export can pull up to 50k). The
-  // server's own filters/sort/column-filters apply exactly as they do to the
-  // on-screen table, so the download reflects what the user is looking at.
+  // cap (normal browsing is capped at 1000; export can pull up to 50k).
+  //
+  // IF the server replies with truncated=true, the file would be short —
+  // meaning total > cap. We refuse to download a short spreadsheet silently
+  // (that's a data-correctness bug worse than the perf one): abort and tell
+  // the user to narrow the filter chain. At today's volume (8.9k cards) the
+  // cap of 50k is never hit; this guard is for the day it would be.
   window.kExcel=function(){
     var isEn=L()==='en';
     if(!TOTAL){if(window.toast)toast(t('noExp'),'error');return;}
     if(window.toast)toast(isEn?'Preparing export…':'جاري تجهيز التصدير…','info');
     api('GET','/cards?'+buildQS(1,50000)+'&export=1').then(function(r){
+      if (r && r.truncated) {
+        var msg = isEn
+          ? ('Results exceed the export cap ('+(r.cap||50000).toLocaleString('en')+' rows). Narrow the filter and try again. Total matching: '+Number(r.total||0).toLocaleString('en'))
+          : ('النتائج تتجاوز الحد المسموح للتصدير ('+(r.cap||50000).toLocaleString('en')+' صفّاً). ضيّق الفلتر وحاول مرة أخرى. المطابق إجمالاً: '+Number(r.total||0).toLocaleString('en'));
+        if (window.toast) toast(msg, 'error');
+        return;
+      }
       var all=(r&&r.rows)||[];
       if(!all.length){if(window.toast)toast(t('noExp'),'error');return;}
       var hdr=isEn?['#','Account','Broker','B.Comm','Marketer1','M1.Comm','Marketer2','M2.Comm','Referral','Ref.Comm','Opening Month','Initial Deposit','Kind','Branch']:['#','الحساب','البروكر','ع.بروكر','المسوّق1','ع.مسوّق1','المسوّق2','ع.مسوّق2','الإحالة','ع.الإحالة','شهر الفتح','الإيداع الأولي','النوع','الفرع'];

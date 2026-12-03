@@ -141,30 +141,80 @@ class CommissionCardController extends Controller
         $capPer   = $isExport ? 50000 : 1000;
         $per      = max(min((int)($request->per ?? 100), $capPer), 10);
 
-        // ── Aggregates over the WHOLE filtered set — only compute on page 1.
-        //    Totals, count and "top broker/branch" do NOT change between
-        //    pages of the same filter set, so recomputing them per page was
-        //    just wasted work. The client caches whatever page-1 sent and
-        //    reuses it for later pages until the filter chain changes.
+        // ── KPI block — Cache::remember, version-keyed on cards_cache_ver ──
+        //    On page 1 we need totals + top_broker + top_branch for the
+        //    KPI tiles above the table. These are the EXPENSIVE part of the
+        //    request (measured: page1=306ms vs page2+=40ms; the ~267ms delta
+        //    is entirely in these three aggregates). They never change
+        //    between page flips of the same filter chain, and only change
+        //    when SOMETHING writes a commission card — so a version-counter
+        //    cache gives correctness (every store/update/destroy already
+        //    calls bumpCardsVersion() → old keys become unreachable) and
+        //    speed (a repeat page-1 collapses to a single Cache::get).
         $wantKpis = ($page === 1);
         if ($wantKpis) {
-            $agg = (clone $base)->selectRaw(
-                'COUNT(*) cnt, '.
-                'COALESCE(SUM(initial_deposit),0) dep, COALESCE(SUM(monthly_deposit),0) mon, '.
-                'COALESCE(SUM(broker_commission),0) bc, COALESCE(SUM(marketer_commission),0) mc, '.
-                'COALESCE(SUM(ext_commission1),0)+COALESCE(SUM(ext_commission2),0) ec, '.
-                "SUM(CASE WHEN status='modified'  THEN 1 ELSE 0 END) modc, ".
-                'SUM(CASE WHEN cc_branch_id IS NOT NULL THEN 1 ELSE 0 END) ccc, '.
-                "SUM(CASE WHEN account_kind='new' THEN 1 ELSE 0 END) newc, ".
-                "SUM(CASE WHEN account_kind='sub' THEN 1 ELSE 0 END) subc"
-            )->first();
-            $topBroker = (clone $base)->leftJoin('employees as e','c.broker_id','=','e.id')
-                ->whereNotNull('c.broker_id')->groupBy('e.name')
-                ->selectRaw('e.name nm, COUNT(*) ct, COALESCE(SUM(c.broker_commission),0) comm')
-                ->orderByDesc('ct')->limit(1)->first();
-            $topBranch = (clone $base)->leftJoin('branches as br2','c.branch_id','=','br2.id')
-                ->groupBy('br2.name_ar')->selectRaw('br2.name_ar nm, COUNT(*) ct')
-                ->orderByDesc('ct')->limit(1)->first();
+            // Filter signature covers every WHERE the base query applied —
+            // two users browsing with the same filters share the cache entry.
+            $scopeKey = $user->isScopedToBranch() ? 'b'.$user->branch_id
+                      : (($user->isFinanceAdmin() && $request->branch_id) ? 'fb'.(int)$request->branch_id : 'all');
+            $filterSig = md5(json_encode([
+                $request->q, $request->month, $request->status, $request->kind,
+                $request->broker_id, $request->source, $request->input('colf'),
+            ]));
+            try {
+                $ver = Cache::get('cards_cache_ver', 1);
+                $kpiKey = 'cards_fast_kpi_v'.$ver.'_'.$scopeKey.'_'.$filterSig;
+                $kpis = Cache::remember($kpiKey, 300, function () use ($base) {
+                    $agg = (clone $base)->selectRaw(
+                        'COUNT(*) cnt, '.
+                        'COALESCE(SUM(initial_deposit),0) dep, COALESCE(SUM(monthly_deposit),0) mon, '.
+                        'COALESCE(SUM(broker_commission),0) bc, COALESCE(SUM(marketer_commission),0) mc, '.
+                        'COALESCE(SUM(ext_commission1),0)+COALESCE(SUM(ext_commission2),0) ec, '.
+                        "SUM(CASE WHEN status='modified'  THEN 1 ELSE 0 END) modc, ".
+                        'SUM(CASE WHEN cc_branch_id IS NOT NULL THEN 1 ELSE 0 END) ccc, '.
+                        "SUM(CASE WHEN account_kind='new' THEN 1 ELSE 0 END) newc, ".
+                        "SUM(CASE WHEN account_kind='sub' THEN 1 ELSE 0 END) subc"
+                    )->first();
+                    $topBroker = (clone $base)->leftJoin('employees as e','c.broker_id','=','e.id')
+                        ->whereNotNull('c.broker_id')->groupBy('e.name')
+                        ->selectRaw('e.name nm, COUNT(*) ct, COALESCE(SUM(c.broker_commission),0) comm')
+                        ->orderByDesc('ct')->limit(1)->first();
+                    $topBranch = (clone $base)->leftJoin('branches as br2','c.branch_id','=','br2.id')
+                        ->groupBy('br2.name_ar')->selectRaw('br2.name_ar nm, COUNT(*) ct')
+                        ->orderByDesc('ct')->limit(1)->first();
+                    return [
+                        'agg' => (array) $agg,
+                        'top_broker' => $topBroker ? (array) $topBroker : null,
+                        'top_branch' => $topBranch ? (array) $topBranch : null,
+                    ];
+                });
+            } catch (\Throwable $e) {
+                // Cache unavailable → fall through and compute inline. Same shape.
+                $kpis = null;
+            }
+            if ($kpis) {
+                $agg       = (object) $kpis['agg'];
+                $topBroker = $kpis['top_broker'] ? (object) $kpis['top_broker'] : null;
+                $topBranch = $kpis['top_branch'] ? (object) $kpis['top_branch'] : null;
+            } else {
+                $agg = (clone $base)->selectRaw(
+                    'COUNT(*) cnt, '.
+                    'COALESCE(SUM(initial_deposit),0) dep, COALESCE(SUM(monthly_deposit),0) mon, '.
+                    'COALESCE(SUM(broker_commission),0) bc, COALESCE(SUM(marketer_commission),0) mc, '.
+                    'COALESCE(SUM(ext_commission1),0)+COALESCE(SUM(ext_commission2),0) ec, '.
+                    "SUM(CASE WHEN status='modified'  THEN 1 ELSE 0 END) modc, ".
+                    'SUM(CASE WHEN cc_branch_id IS NOT NULL THEN 1 ELSE 0 END) ccc, '.
+                    "SUM(CASE WHEN account_kind='new' THEN 1 ELSE 0 END) newc, ".
+                    "SUM(CASE WHEN account_kind='sub' THEN 1 ELSE 0 END) subc"
+                )->first();
+                $topBroker = (clone $base)->leftJoin('employees as e','c.broker_id','=','e.id')
+                    ->whereNotNull('c.broker_id')->groupBy('e.name')
+                    ->selectRaw('e.name nm, COUNT(*) ct, COALESCE(SUM(c.broker_commission),0) comm')
+                    ->orderByDesc('ct')->limit(1)->first();
+                $topBranch = (clone $base)->leftJoin('branches as br2','c.branch_id','=','br2.id')
+                    ->groupBy('br2.name_ar')->selectRaw('br2.name_ar nm, COUNT(*) ct')
+                    ->orderByDesc('ct')->limit(1)->first();
+            }
         } else {
             // Page 2+: still need the total so the pager can build its pages,
             // but skip the aggregates + leaderboards (the client has them from page 1).
@@ -189,16 +239,39 @@ class CommissionCardController extends Controller
         $sort = $sortMap[$request->sort] ?? 'c.month_date';
         $dir  = strtolower((string)$request->dir) === 'asc' ? 'asc' : 'desc';
 
-        // Filter dropdown options — only on the first page (cheap, sent once).
+        // Filter dropdown options — only on the first page, and cached.
+        //   $months is scope-dependent (branch filter), but NOT filter-dependent —
+        //     a new card in the same month doesn't change the list.
+        //   $brokers is the entire employees table — the SAME for every user.
+        // Both are version-keyed on cards_cache_ver so a new card in a new month
+        // (or a new employee) invalidates them automatically on the next write.
         $months = []; $brokers = [];
         if ($page <= 1) {
-            $mScope = DB::table('commission_cards as cm')->whereNull('cm.deleted_at');
-            if ($user->isScopedToBranch())                          $mScope->where('cm.branch_id', $user->branch_id);
-            elseif ($user->isFinanceAdmin() && $request->branch_id) $mScope->where('cm.branch_id', (int)$request->branch_id);
-            $months = $mScope->select('cm.month')->selectRaw('MAX(cm.month_date) md')
-                ->groupBy('cm.month')->orderByDesc('md')->pluck('cm.month');
-            $brokers = DB::table('employees')->orderBy('name')->get(['id','name'])
-                ->map(fn($e) => ['id'=>$e->id,'name'=>$e->name]);
+            try {
+                $ver = isset($ver) ? $ver : Cache::get('cards_cache_ver', 1);
+                $scopeKey2 = $user->isScopedToBranch() ? 'b'.$user->branch_id
+                           : (($user->isFinanceAdmin() && $request->branch_id) ? 'fb'.(int)$request->branch_id : 'all');
+                $months  = Cache::remember('cards_fast_months_v'.$ver.'_'.$scopeKey2, 300, function () use ($user, $request) {
+                    $mScope = DB::table('commission_cards as cm')->whereNull('cm.deleted_at');
+                    if ($user->isScopedToBranch())                          $mScope->where('cm.branch_id', $user->branch_id);
+                    elseif ($user->isFinanceAdmin() && $request->branch_id) $mScope->where('cm.branch_id', (int)$request->branch_id);
+                    return $mScope->select('cm.month')->selectRaw('MAX(cm.month_date) md')
+                        ->groupBy('cm.month')->orderByDesc('md')->pluck('cm.month')->toArray();
+                });
+                $brokers = Cache::remember('cards_fast_brokers_v'.$ver, 600, function () {
+                    return DB::table('employees')->orderBy('name')->get(['id','name'])
+                        ->map(fn($e) => ['id'=>$e->id,'name'=>$e->name])->toArray();
+                });
+            } catch (\Throwable $e) {
+                // Cache miss / failure → compute inline (same values, zero caching).
+                $mScope = DB::table('commission_cards as cm')->whereNull('cm.deleted_at');
+                if ($user->isScopedToBranch())                          $mScope->where('cm.branch_id', $user->branch_id);
+                elseif ($user->isFinanceAdmin() && $request->branch_id) $mScope->where('cm.branch_id', (int)$request->branch_id);
+                $months = $mScope->select('cm.month')->selectRaw('MAX(cm.month_date) md')
+                    ->groupBy('cm.month')->orderByDesc('md')->pluck('cm.month');
+                $brokers = DB::table('employees')->orderBy('name')->get(['id','name'])
+                    ->map(fn($e) => ['id'=>$e->id,'name'=>$e->name]);
+            }
         }
 
         $rows = (clone $base)
@@ -216,17 +289,32 @@ class CommissionCardController extends Controller
                 'bk.name as broker_name','mk.name as marketer_name','m2.name as marketer2_name',
             ], CommissionCard::hasAcquisitionCol() ? ['c.acquisition_type'] : []));
 
+        // ── Truncation signal ─────────────────────────────────────
+        // When ?export=1 is set the caller asked for "everything" and the
+        // cap was raised (50k). If total is STILL larger than what we
+        // returned, the file would be short — which is a data-correctness
+        // bug, not just a performance one. The response flags it so the
+        // client can abort the download and ask the user to narrow the
+        // filter instead of silently handing them a short spreadsheet.
+        // Normal paginated browsing is not "truncated" — the user can
+        // navigate between pages; so we only flag it for export mode.
+        $returned   = $rows->count();
+        $truncated  = $isExport && ($total > $returned);
+
         // totals / top_broker / top_branch are only sent on page 1 (see the KPI
         // skip above). The client caches whatever page-1 returned and reuses
         // it across page flips; a filter change restarts at page=1 so the
         // cached values stay accurate.
         $resp = [
-            'success' => true,
-            'rows'    => $rows,
-            'total'   => $total,
-            'page'    => $page,
-            'per'     => $per,
-            'scope'   => $user->isScopedToBranch() ? ($user->branch?->name_ar ?? 'فرعك') : 'جميع الفروع',
+            'success'  => true,
+            'rows'     => $rows,
+            'total'    => $total,
+            'returned' => $returned,
+            'page'     => $page,
+            'per'      => $per,
+            'cap'      => $capPer,
+            'truncated'=> $truncated,
+            'scope'    => $user->isScopedToBranch() ? ($user->branch?->name_ar ?? 'فرعك') : 'جميع الفروع',
         ];
         if ($wantKpis) {
             $resp['totals'] = [
