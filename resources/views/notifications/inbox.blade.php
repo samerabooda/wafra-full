@@ -148,7 +148,7 @@
     switch(col){
       case 'direction':      return rowDirection(n);
       case 'account_number': return n.account_number||'';
-      case 'month':          return n.month||'';
+      case 'month':          return window.fmtMMYear ? (window.fmtMMYear(n.month)||n.month||'') : (n.month||''); // 2.4f
       case 'from_user':      return n.from_user||'';
       case 'from_branch':    return n.from_branch||'';
       case 'to_user':        return n.to_user||'';
@@ -246,7 +246,7 @@
       return '<tr class="'+(unread?'unread':'')+'">'+
         '<td>'+dirChip+'</td>'+
         '<td><span class="ib-ac">'+E(n.account_number||'—')+'</span></td>'+
-        '<td class="ib-mu">'+E(n.month||'—')+'</td>'+
+        '<td class="ib-mu">'+E((window.fmtMMYear?window.fmtMMYear(n.month):n.month)||'—')+'</td>'+
         '<td>'+E(n.from_user||'—')+'</td>'+
         '<td>'+(n.from_branch?'<span class="ib-br">'+E(n.from_branch)+'</span>':'<span class="ib-mu">—</span>')+'</td>'+
         '<td>'+E(n.to_user||'—')+'</td>'+

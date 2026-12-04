@@ -1383,3 +1383,44 @@ window.bindMoneyInputs = function(root){
 };
 document.addEventListener('DOMContentLoaded', function(){ window.bindMoneyInputs(); });
 
+/* ── 2.4f: unified month-year display, "MM - YYYY" (e.g. "11 - 2026") ──
+   Salah asked for one consistent format for every date column in the
+   system. This helper accepts any of the common shapes the backend
+   produces — ISO datetime ("2026-11-30T21:00:00.000000Z"), ISO date
+   ("2026-11-30"), YYYY-MM ("2026-11"), MM/YYYY, MM-YYYY, "Nov 2026",
+   "November 2026", Arabic month names — and returns a canonical
+   "MM - YYYY" string. Returns '' for empty input and falls back to
+   the original string when the shape is unrecognised. */
+window.fmtMMYear = function(input){
+  if (input == null || input === '') return '';
+  var s = String(input).trim();
+  if (!s) return '';
+  // ISO datetime or date — "2026-05-31T…" / "2026-05-31" / "2026-5-3".
+  var m = /^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?/.exec(s);
+  if (m) return String(m[2]).padStart(2,'0') + ' - ' + m[1];
+  // Numeric month + year — "11/2026", "11-2026", "11 2026".
+  m = /^(\d{1,2})[\/\-\s]+(\d{4})$/.exec(s);
+  if (m) {
+    var mi = parseInt(m[1],10);
+    if (mi >= 1 && mi <= 12) return String(mi).padStart(2,'0') + ' - ' + m[2];
+  }
+  // Month name + year — en (short/long) or ar.
+  var MAP = {
+    jan:'01',feb:'02',mar:'03',apr:'04',may:'05',jun:'06',
+    jul:'07',aug:'08',sep:'09',sept:'09',oct:'10',nov:'11',dec:'12',
+    january:'01',february:'02',march:'03',april:'04',june:'06',
+    july:'07',august:'08',september:'09',october:'10',november:'11',december:'12',
+    'يناير':'01','فبراير':'02','مارس':'03','ابريل':'04','أبريل':'04','مايو':'05',
+    'يونيو':'06','يوليو':'07','اغسطس':'08','أغسطس':'08','سبتمبر':'09',
+    'اكتوبر':'10','أكتوبر':'10','نوفمبر':'11','ديسمبر':'12'
+  };
+  m = /^([A-Za-z؀-ۿ]+)\.?\s+(\d{4})$/.exec(s);
+  if (m) {
+    var name = m[1].toLowerCase();
+    var mm = MAP[name] || MAP[m[1]];
+    if (mm) return mm + ' - ' + m[2];
+  }
+  return s;
+};
+
+

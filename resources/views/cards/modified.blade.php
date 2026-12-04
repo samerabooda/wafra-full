@@ -181,6 +181,21 @@ function clearModFilters(){
   ['mf-branch','mf-month','mf-reason','mod-search'].forEach(function(id){ var e=document.getElementById(id); if(e) e.value=''; });
   applyModFilters();
 }
+// 2.4f: normalise date cells to "MM - YYYY" BEFORE populating the top-bar
+// month dropdown, so the dropdown values match the normalised data-month
+// attribute the row carries. Updates both the visible text and the data
+// attribute so applyModFilters's data-month comparison still hits.
+(function normaliseModDates(){
+  if (!window.fmtMMYear) return;
+  document.querySelectorAll('#mod-tbody .mod-row').forEach(function(tr){
+    var tds = tr.querySelectorAll('td');
+    var fm = window.fmtMMYear(tr.getAttribute('data-month')||'');
+    if (fm) { tr.setAttribute('data-month', fm); if (tds[1]) tds[1].textContent = fm; }
+    var fo = window.fmtMMYear(tr.getAttribute('data-om')||'');
+    if (fo) { tr.setAttribute('data-om', fo); if (tds[3]) tds[3].textContent = fo; }
+  });
+})();
+
 // Populate filter dropdowns from the rendered rows on load.
 (function(){
   _mfPopulate('mf-branch','data-branch');
@@ -202,6 +217,8 @@ function clearModFilters(){
    already-narrowed set. Nothing in applyModFilters() or the export
    needs to change. */
 var _MOD_ROWS = []; // snapshot {_html, branch, mod_month, ac, om, reason, s}
+// Dates are already normalised to "MM - YYYY" by normaliseModDates above,
+// so we just read data-attrs straight.
 (function snapshotModRows(){
   var trs = document.querySelectorAll('#mod-tbody .mod-row');
   _MOD_ROWS = Array.prototype.map.call(trs, function(tr){

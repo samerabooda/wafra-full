@@ -223,7 +223,7 @@ html[dir="ltr"] #modal-log.drawer .modal{margin-inline-start:auto}
            to the lead's own branch via ncLoadBrempForBranch(). Updates branch_employee_id
            on the card alongside the outcome. --}}
       <div id="out-bremp-wrap" style="margin-bottom:12px">
-        <label style="font-size:12px;font-weight:700;color:var(--mu);margin-bottom:4px;display:block">👥 موظف الفرع الذي أجرى المكالمة <span style="color:var(--mu);font-weight:400">(اختياري)</span></label>
+        <label style="font-size:12px;font-weight:700;color:var(--mu);margin-bottom:4px;display:block">👥 موظف الفرع الذي يقوم بمحادثة العميل <span style="color:var(--mu);font-weight:400">(اختياري)</span></label>
         <select id="out-bremp" class="form-control">
           <option value="">— غير مُعيّن —</option>
         </select>

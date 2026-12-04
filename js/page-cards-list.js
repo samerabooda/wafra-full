@@ -105,7 +105,8 @@ window.addEventListener('error', function(ev){
     case 'ext_commission2':    return num(c.ext_commission2).toFixed(2);
     case 'referral':           return c.referral_account?String(c.referral_account):'(—)';
     case 'referral_commission':return num(c.referral_commission).toFixed(2);
-    case 'month':              return c.month||(L()==='en'?'(blank)':'(فارغ)');
+    // 2.4f: unified MM-YYYY display via window.fmtMMYear.
+    case 'month':              return (c.month ? (window.fmtMMYear(c.month)||c.month) : (L()==='en'?'(blank)':'(فارغ)'));
     case 'initial_deposit':    return num(c.initial_deposit).toFixed(2);
     case 'account_kind':       return c.account_kind==='sub'?t('cSub'):t('cNew');
     case 'branch':             return (L()==='en'?(c.branch_en||c.branch_ar):c.branch_ar)||'(—)';
@@ -154,6 +155,8 @@ window.addEventListener('error', function(ev){
       KFITEMS=(r&&r.success&&Array.isArray(r.data))?r.data:[];
       // translate kind labels to the localized chips
       if(col==='account_kind')KFITEMS.forEach(function(it){it.label=it.v==='new'?t('cNew'):it.v==='sub'?t('cSub'):it.label;});
+      // 2.4f: unified MM-YYYY date display in the month filter dropdown.
+      if(col==='month')KFITEMS.forEach(function(it){var lbl=window.fmtMMYear(it.label); if(lbl)it.label=lbl;});
       var sel=CFV[col]?new Set(CFV[col].map(String)):null;   // null = none selected yet → select all
       KFWORK=new Set();KFITEMS.forEach(function(it){if(!sel||sel.has(String(it.v)))KFWORK.add(String(it.v));});
       buildMenuShell();renderList();positionMenu(anchor);

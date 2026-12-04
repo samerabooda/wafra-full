@@ -885,34 +885,27 @@ function ccRowValue(c, col){
     default:                      return '';
   }
 }
-/* 2.4e: date helpers — any column that stores an ISO date/datetime shows as
-   "November - 2026" in the filter dropdown instead of a raw timestamp. */
-const _CC_MONTH_NAMES_EN = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-const _CC_MONTH_NAMES_AR = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+/* 2.4f: delegate month display to window.fmtMMYear so every date column in
+   the whole app uses the same "MM - YYYY" format (e.g. "11 - 2026"). The
+   row-key stays a stable YYYY-MM so cards in the same month collapse to
+   one filter option. */
 function _ccMonthKey(c){
-  // Stable YYYY-MM key from month_date (preferred) or month string.
+  // Stable YYYY-MM from month_date (preferred) or month string (via
+  // fmtMMYear, which already normalises any shape and returns "MM - YYYY";
+  // flip to YYYY-MM for a key the display helper can decode uniformly).
   if (c.month_date) {
     var d = new Date(c.month_date);
     if (!isNaN(d.getTime())) return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0');
   }
   if (c.month) {
-    // Parse "Nov 2026" / "November 2026" best-effort.
-    var m = String(c.month).match(/([a-zA-Z؀-ۿ]+)\s*(\d{4})/);
-    if (m) {
-      var idx = _CC_MONTH_NAMES_EN.findIndex(n => n.toLowerCase().startsWith(m[1].toLowerCase()));
-      if (idx < 0) idx = _CC_MONTH_NAMES_AR.indexOf(m[1]);
-      if (idx >= 0) return m[2]+'-'+String(idx+1).padStart(2,'0');
-    }
+    var mm = window.fmtMMYear(c.month); // "11 - 2026" | fallback to orig
+    var m2 = /^(\d{2})\s*-\s*(\d{4})$/.exec(mm);
+    if (m2) return m2[2]+'-'+m2[1];
   }
   return c.month || c.month_date || '';
 }
 function _ccMonthLabel(key){
-  // "2026-11" → "نوفمبر - 2026" (ar) / "November - 2026" (en).
-  var m = /^(\d{4})-(\d{2})$/.exec(String(key||''));
-  if (!m) return String(key||cc('kfm_blank'));
-  var y = m[1], idx = parseInt(m[2], 10) - 1;
-  var names = ccL() === 'en' ? _CC_MONTH_NAMES_EN : _CC_MONTH_NAMES_AR;
-  return (names[idx]||'?') + ' - ' + y;
+  return window.fmtMMYear(key) || cc('kfm_blank');
 }
 
 /* label used in the filter dropdown — human-readable, same for id/raw */
@@ -1010,7 +1003,7 @@ function ccRenderAccounts() {
       <td><span class="cc-id">#${c.id}</span></td>
       <td><strong class="cc-acc">${c.account_number ? esc(c.account_number) : '<span style=\"color:var(--brd2)\">—</span>'}</strong></td>
       <td class="cc-td-phone" dir="ltr">${esc(((c.client_country_code? c.client_country_code+' ':'')+(c.client_phone||'')).trim()||'—')}${c.client_name?`<div style="direction:rtl;font-family:'Tajawal',sans-serif;font-size:12px;font-weight:700;color:var(--tx);margin-top:3px">👤 ${esc(c.client_name)}</div>`:''}</td>
-      <td style="white-space:nowrap">${esc(c.month)}</td>
+      <td style="white-space:nowrap">${esc((window.fmtMMYear?window.fmtMMYear(c.month):c.month)||'—')}</td>
       <td><span class="cc-person mgr">👩‍💼 ${esc(c.cc_manager_name || '—')}</span></td>
       <td>${pill(c.cc_manager_commission)}</td>
       <td><span class="cc-person">🎧 ${esc(c.cc_agent?.name ?? c.ccAgent?.name ?? '—')}</span></td>
