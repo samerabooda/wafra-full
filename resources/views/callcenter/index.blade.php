@@ -88,12 +88,23 @@
 
 /* ── Distinctive CC cards table (compact single-line rows) ── */
 .cc-cards-scroll{overflow-x:auto}
+/* 2.4d: body text bumped from 11.5px → 13px and headers 9.5px → 10.5px
+   per Salah's request to enlarge the table text. Padding tightened
+   slightly (6px→5px vertical) so the overall row height nets ~2px taller
+   but the horizontal footprint stays the same — min-width unchanged, so
+   the table still fits a single page at normal zoom. Phone cell styled
+   separately below with 15px/800 weight (Salah asked for larger & wider
+   phones specifically). */
 .cc-cards-table{min-width:920px;border-collapse:separate;border-spacing:0}
 .cc-cards-table th{position:sticky;top:0;z-index:2;white-space:nowrap;background:var(--bg2);
-  font-size:9.5px;color:var(--mu);text-transform:uppercase;letter-spacing:.2px;font-weight:800;
-  padding:6px 8px;border-bottom:2px solid var(--brd1);text-align:start;line-height:1.2}
-.cc-cards-table td{white-space:nowrap;padding:5px 8px;border-bottom:1px solid var(--brd1);
-  font-size:11.5px;vertical-align:middle;line-height:1.3}
+  font-size:10.5px;color:var(--mu);text-transform:uppercase;letter-spacing:.2px;font-weight:800;
+  padding:5px 7px;border-bottom:2px solid var(--brd1);text-align:start;line-height:1.2}
+.cc-cards-table td{white-space:nowrap;padding:5px 7px;border-bottom:1px solid var(--brd1);
+  font-size:13px;vertical-align:middle;line-height:1.35}
+/* 2.4d: phone cell is the primary identifier on CC leads — call it out.
+   LTR direction guarantees the "+" and country code stay on the LEFT. */
+.cc-cards-table td.cc-td-phone{font-size:15px;font-weight:800;color:var(--pri2);
+  letter-spacing:.3px;font-family:'JetBrains Mono',monospace;padding:4px 10px;min-width:150px}
 .cc-cards-table tbody tr:nth-child(even){background:rgba(127,127,127,.04)}
 .cc-cards-table tbody tr:hover{background:rgba(26,173,186,.08)}
 .cc-th-c,.cc-td-c{text-align:center}
@@ -769,18 +780,23 @@ let _ccStatusChart = null;
 let _ccMonChart   = null;
 
 /* ─── Per-column sort + filter state (same pattern as /cards/list) ─ */
-/* [key, labelKey, sortable, filterable] — labelKey is a cc('…') dictionary key */
+/* [key, labelKey, sortable, filterable] — labelKey is a cc('…') dictionary key.
+   2.4d: Salah asked for sort+filter on every data column in the CC cards
+   table — flipping manager/agent commission + initial_deposit + id to
+   filterable=1 so branch managers can narrow by commission tier / id
+   range. Actions (_act) stays non-interactive because a row of buttons
+   has no meaningful sort key; see commit message for the rationale. */
 var CCCOLS = [
-  ['id',                    'th_id',       1, 0],
+  ['id',                    'th_id',       1, 1],
   ['account_number',        'th_acnum',    1, 1],
   ['client_phone',          'th_phone',    1, 1],
   ['month',                 'th_month',    1, 1],
   ['cc_manager_name',       'th_mgr',      1, 1],
-  ['cc_manager_commission', 'th_mgr_c',    1, 0],
+  ['cc_manager_commission', 'th_mgr_c',    1, 1],
   ['cc_agent_name',         'th_agent',    1, 1],
-  ['cc_agent_commission',   'th_agent_c',  1, 0],
+  ['cc_agent_commission',   'th_agent_c',  1, 1],
   ['branch_name',           'th_branch',   1, 1],
-  ['initial_deposit',       'th_dep',      1, 0],
+  ['initial_deposit',       'th_dep',      1, 1],
   ['cc_status',             'th_status',   1, 1],
   ['_act',                  'th_act',      0, 0],
 ];
@@ -959,7 +975,7 @@ function ccRenderAccounts() {
     <tr class="cc-row"${c.cc_status==='cc_pending'?' style="background:rgba(245,168,40,.10);border-right:3px solid #f5a828"':''}>
       <td><span class="cc-id">#${c.id}</span></td>
       <td><strong class="cc-acc">${c.account_number ? esc(c.account_number) : '<span style=\"color:var(--brd2)\">—</span>'}</strong></td>
-      <td style="white-space:nowrap;direction:ltr">${esc(((c.client_country_code? c.client_country_code+' ':'')+(c.client_phone||'')).trim()||'—')}${c.client_name?`<div style="direction:rtl;font-family:'Tajawal',sans-serif;font-size:11px;font-weight:700;color:var(--pri2);margin-top:2px">👤 ${esc(c.client_name)}</div>`:''}</td>
+      <td class="cc-td-phone" dir="ltr">${esc(((c.client_country_code? c.client_country_code+' ':'')+(c.client_phone||'')).trim()||'—')}${c.client_name?`<div style="direction:rtl;font-family:'Tajawal',sans-serif;font-size:12px;font-weight:700;color:var(--tx);margin-top:3px">👤 ${esc(c.client_name)}</div>`:''}</td>
       <td style="white-space:nowrap">${esc(c.month)}</td>
       <td><span class="cc-person mgr">👩‍💼 ${esc(c.cc_manager_name || '—')}</span></td>
       <td>${pill(c.cc_manager_commission)}</td>
