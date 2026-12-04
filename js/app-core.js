@@ -733,8 +733,12 @@ try { window.fmt = fmt; window.fmtK = fmtK; window.esc = esc; } catch(e){}
     var cap = 800, shown = list.slice(0, cap);
     lst.innerHTML = shown.map(function(it){
       var v = String(it.v);
+      // 2.4d: phone-like labels (country code + digits, e.g. "+965 50001234")
+      // render LTR so the "+" and country code always appear on the LEFT, not
+      // flipped to the right by the surrounding RTL paragraph direction.
+      var _dir = /^\s*\+?\d[\d\s\-]*$/.test(String(it.label||'')) ? ' dir="ltr"' : '';
       return '<label class="kfm-it"><input type="checkbox" ' + (inst._work.has(v) ? 'checked' : '')
-        + ' onchange="window.KhFilter._tick(this)" data-v="' + _escHtml(v) + '"> <span>' + _escHtml(it.label) + '</span></label>';
+        + ' onchange="window.KhFilter._tick(this)" data-v="' + _escHtml(v) + '"> <span' + _dir + '>' + _escHtml(it.label) + '</span></label>';
     }).join('') || ('<div style="padding:10px;color:var(--mu);text-align:center">—</div>');
     if (list.length > cap) lst.innerHTML += '<div class="kfm-note">+' + (list.length - cap) + ' …</div>';
     _renderCount(inst);

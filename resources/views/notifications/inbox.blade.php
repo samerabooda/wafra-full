@@ -355,8 +355,10 @@
     var escf = window.esc || function(x){ return String(x).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); };
     lst.innerHTML = shown.map(function(it){
       var v = String(it.v);
+      // 2.4d: phone-like labels (country code + digits) render LTR so "+965" stays left.
+      var _dir = /^\s*\+?\d[\d\s\-]*$/.test(String(it.label||'')) ? ' dir="ltr"' : '';
       return '<label class="kfm-it"><input type="checkbox" '+(IFWORK.has(v)?'checked':'')
-        +' onchange="ibkTick(this)" data-v="'+escf(v)+'"> <span>'+escf(it.label)+'</span></label>';
+        +' onchange="ibkTick(this)" data-v="'+escf(v)+'"> <span'+_dir+'>'+escf(it.label)+'</span></label>';
     }).join('') || ('<div style="padding:10px;color:var(--mu);text-align:center">—</div>');
     if (list.length > cap) lst.innerHTML += '<div class="kfm-note">+'+(list.length-cap)+' …</div>';
     ibkCnt();

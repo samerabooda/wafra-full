@@ -131,6 +131,9 @@ class CallCenterController extends Controller
             'parent_account'    => ['nullable', 'regex:/^\d{6}$/', 'required_if:account_kind,sub'],
             'notes'             => 'nullable|string|max:2000',
             // Phone is now the PRIMARY required field — the lead is identified by it.
+            // 2.4d: 6–15 digits generally. Country-code-specific caps are enforced
+            // below (Kuwait = exactly 8, name required) so we don't duplicate
+            // Laravel rules per country.
             'client_phone'        => ['required', 'regex:/^\d{6,15}$/'],
             'client_country_code' => 'nullable|string|max:8',
             'client_name'         => 'nullable|string|max:120',
@@ -152,6 +155,23 @@ class CallCenterController extends Controller
         ]);
         if ($v->fails()) {
             return response()->json(['success' => false, 'errors' => $v->errors()], 422);
+        }
+
+        // 2.4d: Kuwait-specific guards — mirror the front-end rules so the
+        // server is the final authority (someone bypassing the form still
+        // gets rejected). Kuwait numbers are always 8 digits, and the branch
+        // managers asked for a mandatory client name on Kuwait leads so they
+        // have someone to call by name on arrival.
+        $cc = trim((string) $request->client_country_code);
+        if ($cc === '+965') {
+            $errs = [];
+            if (!preg_match('/^\d{8}$/', (string) $request->client_phone)) {
+                $errs['client_phone'] = ['رقم الهاتف الكويتي يجب أن يكون 8 أرقام بالضبط.'];
+            }
+            if (trim((string) $request->client_name) === '') {
+                $errs['client_name'] = ['اسم العميل إلزامي للأرقام الكويتية.'];
+            }
+            if ($errs) return response()->json(['success' => false, 'errors' => $errs], 422);
         }
 
         $accNo = trim((string) $request->account_number);

@@ -434,14 +434,18 @@
         <div class="form-group">
           <label class="form-label" id="nc-lbl-phone">📱 رقم هاتف العميل * <span style="font-size:10px;color:#dc3545">(الحقل الأساسي)</span></label>
           <div style="display:flex;gap:6px">
-            <select id="nc-cc" class="form-control" dir="ltr" style="flex:0 0 165px;max-width:165px"><option value="+965">🇰🇼 +965</option></select>
-            <input type="tel" id="nc-phone" class="form-control" dir="ltr" placeholder="50001234" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'')">
+            {{-- 2.4d: country-code change tightens phone cap for Kuwait (8 digits) and marks client-name as required. --}}
+            <select id="nc-cc" class="form-control" dir="ltr" style="flex:0 0 165px;max-width:165px" onchange="ncCcApplyConstraints()"><option value="+965">🇰🇼 +965</option></select>
+            <input type="tel" id="nc-phone" class="form-control" dir="ltr" placeholder="50001234" inputmode="numeric" oninput="ncPhoneClean(this)">
           </div>
         </div>
         {{-- Client name — placed right after phone per branch managers'
              request, so the receiving branch sees who they're calling. --}}
         <div class="form-group">
-          <label class="form-label" id="nc-lbl-client-name">👤 اسم العميل / Client Name</label>
+          {{-- 2.4d: name is REQUIRED when the country code is Kuwait (+965).
+               The red asterisk and the required flag are toggled live by
+               ncCcApplyConstraints() based on the nc-cc selection. --}}
+          <label class="form-label" id="nc-lbl-client-name">👤 اسم العميل / Client Name <span id="nc-client-name-req" style="color:#dc3545;font-weight:800">*</span></label>
           <input type="text" id="nc-client-name" class="form-control" placeholder="الاسم الكامل للعميل" maxlength="120" autocomplete="off">
         </div>
       </div>
@@ -1085,8 +1089,10 @@ function cckRenderList(){
   var esc = window.esc || function(x){ return String(x).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); };
   lst.innerHTML = shown.map(function(it){
     var v = String(it.v);
+    // 2.4d: phone-like labels (country code + digits) render LTR so "+965" stays left.
+    var _dir = /^\s*\+?\d[\d\s\-]*$/.test(String(it.label||'')) ? ' dir="ltr"' : '';
     return '<label class="kfm-it"><input type="checkbox" '+(KFWORK.has(v)?'checked':'')
-      +' onchange="cckTick(this)" data-v="'+esc(v)+'"> <span>'+esc(it.label)+'</span></label>';
+      +' onchange="cckTick(this)" data-v="'+esc(v)+'"> <span'+_dir+'>'+esc(it.label)+'</span></label>';
   }).join('') || ('<div style="padding:10px;color:var(--mu);text-align:center">—</div>');
   if (list.length > cap) lst.innerHTML += '<div class="kfm-note">+'+(list.length-cap)+' …</div>';
   cckCnt();
@@ -1478,12 +1484,23 @@ async function createCard() {
   const agent  = document.getElementById('nc-agent').value;
   const phone  = document.getElementById('nc-phone').value.trim();
   const ccode  = document.getElementById('nc-cc').value || '+965';
+  const clientName = (document.getElementById('nc-client-name')?.value||'').trim();
   const errEl  = document.getElementById('nc-err');
   errEl.classList.remove('show');
   // Phone is now the PRIMARY required field — the lead is identified by it. Account is optional.
   if (!phone) {
     errEl.textContent = '⚠️ ' + cc('nc_err_phone');
     errEl.classList.add('show'); return;
+  }
+  // 2.4d: Kuwait numbers are exactly 8 digits; also require the customer's name
+  // so the branch has a who-to-call on arrival (per branch-manager request).
+  if (ccode === '+965' && !/^\d{8}$/.test(phone)) {
+    errEl.textContent = '⚠️ رقم الهاتف الكويتي يجب أن يكون 8 أرقام بالضبط. / Kuwait numbers must be exactly 8 digits.';
+    errEl.classList.add('show'); document.getElementById('nc-phone')?.focus(); return;
+  }
+  if (ccode === '+965' && !clientName) {
+    errEl.textContent = '⚠️ اسم العميل إلزامي للأرقام الكويتية. / Client name is required for Kuwait numbers.';
+    errEl.classList.add('show'); document.getElementById('nc-client-name')?.focus(); return;
   }
   if (!monthV || !branch || !agent) {
     errEl.textContent = cc('nc_err_required');
@@ -1560,12 +1577,41 @@ async function createCard() {
 }
 
 /* ─── New / Edit / Delete a CC card ──────────────────────── */
+// 2.4d: Kuwait-specific constraints on the CC card form.
+// - Phone: max 8 digits (Kuwait is always 8-digit) with live truncation.
+// - Client name: required (shown with a red *) + the field gets `required`
+//   so the browser surfaces it alongside our own guard in createCard().
+// For any other country the cap is 15 (international E.164 max) and the name
+// is optional — the asterisk hides and the required flag drops.
+window.ncCcApplyConstraints = function(){
+  var cc = (document.getElementById('nc-cc')||{}).value || '+965';
+  var ph = document.getElementById('nc-phone');
+  var nm = document.getElementById('nc-client-name');
+  var star = document.getElementById('nc-client-name-req');
+  var isKw = (cc === '+965');
+  if (ph) {
+    ph.maxLength = isKw ? 8 : 15;
+    ph.placeholder = isKw ? '50001234' : 'رقم الهاتف';
+    if (ph.value.length > ph.maxLength) ph.value = ph.value.slice(0, ph.maxLength);
+  }
+  if (nm) {
+    if (isKw) nm.setAttribute('required','required'); else nm.removeAttribute('required');
+  }
+  if (star) star.style.display = isKw ? 'inline' : 'none';
+};
+// Called on every input in #nc-phone: keep digits only AND enforce the
+// country's length cap live so pasting 20 digits doesn't silently overflow.
+window.ncPhoneClean = function(el){
+  var cc = (document.getElementById('nc-cc')||{}).value || '+965';
+  var max = (cc === '+965') ? 8 : 15;
+  el.value = el.value.replace(/[^0-9]/g,'').slice(0, max);
+};
 function openCcNew(){
   window._ccEditId = null;
   ['nc-ac','nc-notes','nc-phone','nc-client-name','nc-parent','nc-source-other'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
   ['nc-kind','nc-source'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
   ['nc-dep','nc-mgr-comm','nc-agent-comm'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='0';});
-  ncKindChange(); ncSourceChange();
+  ncKindChange(); ncSourceChange(); ncCcApplyConstraints();
   const _n=new Date(); ncSetMonth(NC_MONTHS[_n.getMonth()]+' '+_n.getFullYear());
   const err=document.getElementById('nc-err'); if(err) err.classList.remove('show');
   const ttl=document.getElementById('cc-modal-create-title'); if(ttl) ttl.textContent='📞 كرت CC جديد / New CC Card';
@@ -1589,7 +1635,7 @@ function openCcEdit(id){
   var srcSel=document.getElementById('nc-source'); var preset=['إعلان','توصية','اتصال مباشر','سوشيال ميديا','واتساب','معرض أو فعالية'];
   if(c.client_source && preset.indexOf(c.client_source)<0){ setV('nc-source','أخرى'); setV('nc-source-other', c.client_source); }
   else { setV('nc-source', c.client_source||''); setV('nc-source-other',''); }
-  ncKindChange(); ncSourceChange();
+  ncKindChange(); ncSourceChange(); ncCcApplyConstraints();
   const err=document.getElementById('nc-err'); if(err) err.classList.remove('show');
   const ttl=document.getElementById('cc-modal-create-title'); if(ttl) ttl.textContent='✏️ تعديل كرت CC / Edit CC Card';
   openModal('modal-cc-create');

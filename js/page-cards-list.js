@@ -173,7 +173,9 @@ window.addEventListener('error', function(ev){
     var list=KFITEMS.filter(function(it){return !sl||String(it.label).toLowerCase().indexOf(sl)>=0;});
     var cap=800,shown=list.slice(0,cap);
     lst.innerHTML=shown.map(function(it){var v=String(it.v);
-      return '<label class="kfm-it"><input type="checkbox" '+(KFWORK.has(v)?'checked':'')+' onchange="window.kTick(this)" data-v="'+E(v)+'"> <span>'+E(it.label)+'</span></label>';
+      // 2.4d: phone-like values render LTR so "+965" stays on the LEFT.
+      var _dir=/^\s*\+?\d[\d\s\-]*$/.test(String(it.label||''))?' dir="ltr"':'';
+      return '<label class="kfm-it"><input type="checkbox" '+(KFWORK.has(v)?'checked':'')+' onchange="window.kTick(this)" data-v="'+E(v)+'"> <span'+_dir+'>'+E(it.label)+'</span></label>';
     }).join('')||('<div style="padding:10px;color:var(--mu);text-align:center">—</div>');
     if(list.length>cap)lst.innerHTML+='<div class="kfm-note">+'+(list.length-cap)+' …</div>';
     _kfCnt();
