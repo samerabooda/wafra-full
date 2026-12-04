@@ -473,7 +473,11 @@
       <div class="form-row">
         <div class="form-group">
           <label class="form-label" id="nc-lbl-dep">💰 الإيداع المتوقع لفتح الحساب / Expected Deposit</label>
-          <input type="number" id="nc-dep" class="form-control" value="0" min="0" step="100" onfocus="this.select()">
+          {{-- 2.4d: data-money triggers thousand-separator formatting via
+               window.bindMoneyInputs (defined in app-core.js). The input is
+               auto-switched to type="text" + inputmode="decimal" so commas
+               can live in .value; on save we read via window.getMoney(). --}}
+          <input type="text" id="nc-dep" class="form-control" value="0" inputmode="decimal" data-money="1" onfocus="this.select()">
         </div>
         <div class="form-group">
           <label class="form-label" id="nc-lbl-mgrcomm">👩‍💼 عمولة مديرة مركز الاتصال / CC Manager Commission</label>
@@ -1543,7 +1547,7 @@ async function createCard() {
     client_country_code: ccode,
     client_name:       (document.getElementById('nc-client-name')?.value||'').trim()||null,
     client_source:     source,
-    initial_deposit:   parseFloat(document.getElementById('nc-dep').value)||0,
+    initial_deposit:   window.getMoney('nc-dep'),
     cc_agent_commission:   parseFloat(document.getElementById('nc-agent-comm').value)||0,
     cc_manager_commission: parseFloat(document.getElementById('nc-mgr-comm').value)||0,
   };
@@ -1610,7 +1614,9 @@ function openCcNew(){
   window._ccEditId = null;
   ['nc-ac','nc-notes','nc-phone','nc-client-name','nc-parent','nc-source-other'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
   ['nc-kind','nc-source'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+  // 2.4d: nc-dep is a money input — reset to formatted "0" so the display stays consistent.
   ['nc-dep','nc-mgr-comm','nc-agent-comm'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='0';});
+  var _d=document.getElementById('nc-dep'); if(_d) _d.value=window.fmtMoney(0);
   ncKindChange(); ncSourceChange(); ncCcApplyConstraints();
   const _n=new Date(); ncSetMonth(NC_MONTHS[_n.getMonth()]+' '+_n.getFullYear());
   const err=document.getElementById('nc-err'); if(err) err.classList.remove('show');
@@ -1630,7 +1636,9 @@ function openCcEdit(id){
   setV('nc-cc', c.client_country_code || '+965');
   setV('nc-client-name', c.client_name || '');
   setV('nc-parent', c.parent_account);
-  setV('nc-dep', c.initial_deposit||0); setV('nc-mgr-comm', c.cc_manager_commission||0); setV('nc-agent-comm', c.cc_agent_commission||0);
+  // 2.4d: deposit is a money input — format with commas on set so the
+  // modal shows "5,000" immediately, not "5000" until the first blur.
+  setV('nc-dep', window.fmtMoney(c.initial_deposit||0)); setV('nc-mgr-comm', c.cc_manager_commission||0); setV('nc-agent-comm', c.cc_agent_commission||0);
   // client source: a saved value not in the preset list → treat as "Other" + free text
   var srcSel=document.getElementById('nc-source'); var preset=['إعلان','توصية','اتصال مباشر','سوشيال ميديا','واتساب','معرض أو فعالية'];
   if(c.client_source && preset.indexOf(c.client_source)<0){ setV('nc-source','أخرى'); setV('nc-source-other', c.client_source); }

@@ -562,8 +562,10 @@ async function submitCard() {
     referral_commission: (document.getElementById('f-referral-acc').value || '').trim() ? (parseFloat(document.getElementById('f-referral-comm').value) || 0) : 0,
     forex_commission:    parseFloat(document.getElementById('f-forex').value)   || 0,
     futures_commission:  parseFloat(document.getElementById('f-futures').value) || 0,
-    initial_deposit:     parseFloat(document.getElementById('f-dep').value)  || 0,
-    monthly_deposit:     parseFloat(document.getElementById('f-mon').value)  || 0,
+    // 2.4d: money inputs now carry commas — use window.getMoney() to strip
+    // them before parseFloat (which would stop at the first comma).
+    initial_deposit:     window.getMoney('f-dep'),
+    monthly_deposit:     window.getMoney('f-mon'),
     notes:               document.getElementById('f-notes').value.trim() || null,
   };
 
@@ -582,8 +584,9 @@ async function submitCard() {
   if (r.success) {
     showAlert('ok', '✅ ' + r.message);
     document.getElementById('f-ac').value   = '';
-    document.getElementById('f-dep').value  = '0';
-    document.getElementById('f-mon').value  = '0';
+    // 2.4d: money fields — write via fmtMoney so the reset shows "0" cleanly.
+    document.getElementById('f-dep').value  = window.fmtMoney(0);
+    document.getElementById('f-mon').value  = window.fmtMoney(0);
     document.getElementById('f-notes').value = '';
     window.scrollTo(0, 0);
   } else {

@@ -135,11 +135,13 @@
     <div class="form-row">
       <div class="form-group">
         <label class="form-label" id="edt-lbl-dep">إيداع فتح الحساب</label>
-        <input type="number" id="ec-dep" class="form-control" min="0" step="0.01" onfocus="this.select()">
+        {{-- 2.4d: data-money → thousand-separator formatting via app-core.js helpers. --}}
+        <input type="text" id="ec-dep" class="form-control" inputmode="decimal" data-money="1" onfocus="this.select()">
       </div>
       <div class="form-group">
         <label class="form-label" id="edt-lbl-mon">الإيداع الشهري المتوقع</label>
-        <input type="number" id="ec-mon" class="form-control" min="0" step="0.01" onfocus="this.select()">
+        {{-- 2.4d: data-money → thousand-separator formatting via app-core.js helpers. --}}
+        <input type="text" id="ec-mon" class="form-control" inputmode="decimal" data-money="1" onfocus="this.select()">
       </div>
     </div>
     <div class="form-group">

@@ -173,8 +173,9 @@ async function ecLoad(id,pre){
   if(c.acquisition_type==='walk_in'){ if(acqW) acqW.checked=true; }
   else{ if(acqP) acqP.checked=true; }
   onEcAcqChange();
-  document.getElementById('ec-dep').value=c.initial_deposit||0;
-  document.getElementById('ec-mon').value=c.monthly_deposit||0;
+  // 2.4d: money fields — format on load so the panel shows "5,000" immediately.
+  document.getElementById('ec-dep').value=window.fmtMoney(c.initial_deposit||0);
+  document.getElementById('ec-mon').value=window.fmtMoney(c.monthly_deposit||0);
   document.getElementById('ec-reason').value='';
   document.getElementById('ec-notes').value='';
   const mods=c.modifications||[];
@@ -263,8 +264,9 @@ async function saveEdit(){
     account_kind:document.getElementById('ec-kind').value==='sub'?'sub':'new',
     acquisition_type: (document.querySelector('input[name="ec_acq"]:checked')?.value) || 'prospected',
     parent_account:document.getElementById('ec-kind').value==='sub'?((document.getElementById('ec-parent').value||'').replace(/[^0-9]/g,'')||null):null,
-    initial_deposit:parseFloat(document.getElementById('ec-dep').value)||0,
-    monthly_deposit:parseFloat(document.getElementById('ec-mon').value)||0,
+    // 2.4d: strip commas before parseFloat (parseFloat('5,000') → 5).
+    initial_deposit:window.getMoney('ec-dep'),
+    monthly_deposit:window.getMoney('ec-mon'),
     reason,notes:document.getElementById('ec-notes').value,
   });
   if(r.success){

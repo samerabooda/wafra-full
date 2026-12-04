@@ -1320,3 +1320,66 @@ async function submitForcePwd(){
     err.style.display='block';
   }
 }
+
+/* ── 2.4d: thousand-separator formatting for money inputs ─────────────
+   window.fmtMoney(n)    — "5000" | 5000 → "5,000" ; preserves decimals.
+   window.unfmtMoney(s)  — "5,000.50"   → "5000.50".
+   window.getMoney(idEl) — safe read of a #data-money input as a Number.
+   Any <input data-money> is auto-wired on DOMContentLoaded and also on
+   demand via window.bindMoneyInputs() (call it after injecting inputs
+   dynamically, e.g. after re-rendering a form). The input is switched
+   from type="number" to type="text" + inputmode="decimal" so commas can
+   live in .value; focus unformats so arithmetic/select-all works, blur
+   reformats. Keep commissions as type="number" — Salah asked for commas
+   only on amounts (deposits/salaries), not on small percentages. */
+window.fmtMoney = function(v){
+  if (v == null || v === '') return '';
+  var s = String(v).replace(/[^0-9.\-]/g, '');
+  if (s === '' || s === '-' || s === '.') return s;
+  var num = parseFloat(s);
+  if (isNaN(num)) return '';
+  var parts = (Math.abs(num) >= 1e-9 ? num.toString() : '0').split('.');
+  parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return parts.join('.');
+};
+window.unfmtMoney = function(s){
+  if (s == null) return '';
+  // Strip everything except digits + decimal point. Money fields on this
+  // project are always non-negative, so the minus sign is stripped too —
+  // a pasted "-5,000" becomes "5000", not a negative value.
+  return String(s).replace(/[^0-9.]/g, '');
+};
+window.getMoney = function(idOrEl){
+  var el = (typeof idOrEl === 'string') ? document.getElementById(idOrEl) : idOrEl;
+  if (!el) return 0;
+  var n = parseFloat(window.unfmtMoney(el.value));
+  if (isNaN(n) || n < 0) return 0;
+  return n;
+};
+window.bindMoneyInputs = function(root){
+  var scope = root || document;
+  var list = scope.querySelectorAll ? scope.querySelectorAll('input[data-money]:not([data-money-bound])') : [];
+  Array.prototype.forEach.call(list, function(el){
+    el.setAttribute('data-money-bound', '1');
+    if (el.type === 'number') el.type = 'text';
+    if (!el.getAttribute('inputmode')) el.setAttribute('inputmode', 'decimal');
+    if (el.value) el.value = window.fmtMoney(el.value);
+    el.addEventListener('focus', function(){
+      el.value = window.unfmtMoney(el.value);
+      try { el.select(); } catch (e) {}
+    });
+    el.addEventListener('blur', function(){
+      el.value = window.fmtMoney(el.value);
+    });
+    el.addEventListener('input', function(){
+      // While focused, allow digits + one decimal point. No commas while
+      // typing (blur re-adds them) so the cursor doesn't jump around.
+      var v = el.value.replace(/[^0-9.]/g, '');
+      var p = v.split('.');
+      if (p.length > 2) v = p[0] + '.' + p.slice(1).join('');
+      if (v !== el.value) el.value = v;
+    });
+  });
+};
+document.addEventListener('DOMContentLoaded', function(){ window.bindMoneyInputs(); });
+

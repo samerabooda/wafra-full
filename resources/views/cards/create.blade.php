@@ -317,11 +317,13 @@
         <div class="crt-cmp">
           <div class="form-group">
             <label class="form-label" id="crt-lbl-dep">إيداع فتح الحساب</label>
-            <input type="number" id="f-dep" class="form-control" value="0" min="0" step="0.01" onfocus="this.select()">
+            {{-- 2.4d: data-money → thousand-separator formatting via app-core.js helpers. --}}
+            <input type="text" id="f-dep" class="form-control" value="0" inputmode="decimal" data-money="1" onfocus="this.select()">
           </div>
           <div class="form-group">
             <label class="form-label" id="crt-lbl-mon">الإيداع الشهري المتوقع</label>
-            <input type="number" id="f-mon" class="form-control" value="0" min="0" step="0.01" onfocus="this.select()">
+            {{-- 2.4d: data-money → thousand-separator formatting via app-core.js helpers. --}}
+            <input type="text" id="f-mon" class="form-control" value="0" inputmode="decimal" data-money="1" onfocus="this.select()">
           </div>
           <div class="form-group">
             <label class="form-label">Forex</label>
