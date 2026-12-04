@@ -91,7 +91,13 @@ class CommissionCard extends Model
      */
     public function latestFollowup(): HasOne
     {
-        return $this->hasOne(CcFollowup::class, 'card_id')->latestOfMany('created_at');
+        // created_at is a timestamp (second precision). Two follow-ups logged in
+        // the same second for the same card would otherwise pick arbitrarily;
+        // adding id as the tiebreaker makes the choice deterministic (latest
+        // row by created_at, then by id). Zero-cost against the existing
+        // (card_id, created_at) index — latestOfMany emits a correlated
+        // subquery that still uses it, with id as a secondary ORDER BY.
+        return $this->hasOne(CcFollowup::class, 'card_id')->latestOfMany(['created_at', 'id']);
     }
 
     /** Full client phone for display / identity: "+965 12345678". */

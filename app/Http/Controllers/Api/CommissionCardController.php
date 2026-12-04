@@ -155,7 +155,10 @@ class CommissionCardController extends Controller
         if ($wantKpis) {
             // Filter signature covers every WHERE the base query applied —
             // two users browsing with the same filters share the cache entry.
-            $scopeKey = $user->isScopedToBranch() ? 'b'.$user->branch_id
+            // branchScopeId() returns -1 for a scoped user with no branch (matches
+            // the WHERE the base query applies); using it keeps the key consistent
+            // with summary()'s key and avoids the empty-'b' foot-gun.
+            $scopeKey = $user->isScopedToBranch() ? 'b'.$user->branchScopeId()
                       : (($user->isFinanceAdmin() && $request->branch_id) ? 'fb'.(int)$request->branch_id : 'all');
             $filterSig = md5(json_encode([
                 $request->q, $request->month, $request->status, $request->kind,
@@ -249,7 +252,7 @@ class CommissionCardController extends Controller
         if ($page <= 1) {
             try {
                 $ver = isset($ver) ? $ver : Cache::get('cards_cache_ver', 1);
-                $scopeKey2 = $user->isScopedToBranch() ? 'b'.$user->branch_id
+                $scopeKey2 = $user->isScopedToBranch() ? 'b'.$user->branchScopeId()
                            : (($user->isFinanceAdmin() && $request->branch_id) ? 'fb'.(int)$request->branch_id : 'all');
                 $months  = Cache::remember('cards_fast_months_v'.$ver.'_'.$scopeKey2, 300, function () use ($user, $request) {
                     $mScope = DB::table('commission_cards as cm')->whereNull('cm.deleted_at');
