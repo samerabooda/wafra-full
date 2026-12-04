@@ -21,7 +21,14 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 
-<link rel="stylesheet" href="{{ asset("css/app-core.css") }}?v={{ @filemtime(public_path("css/app-core.css")) ?: time() }}">
+{{-- Document root on this cPanel account is the repo root itself (public_html/),
+     not public_html/public/. So the static assets live at /css/app-core.css
+     and /js/app-core.js (repo root), and filemtime() reads from base_path(),
+     not public_path(). Verified via curl against the live domain: 200, not 404.
+     Falling back to time() would churn the cache on every request; 0 lets the
+     ?v=0 persist across requests until the next deploy, which is the whole
+     point of a filemtime-based cache buster. --}}
+<link rel="stylesheet" href="{{ asset("css/app-core.css") }}?v={{ @filemtime(base_path("css/app-core.css")) ?: 0 }}">
 
 @stack('styles')
 </head>
@@ -46,7 +53,7 @@
     </div>
 
     <div class="sb-header">
-      <img src="{{ asset('logo.png').'?v='.@filemtime(public_path('logo.png')) }}" class="sb-logo" alt="وفرة الخليجية للخدمات المالية"
+      <img src="{{ asset('logo.png').'?v='.@filemtime(base_path('logo.png')) }}" class="sb-logo" alt="وفرة الخليجية للخدمات المالية"
            onclick="logoRefresh()" style="cursor:pointer" title="تحديث الصفحة 🔄 / Refresh">
       {{-- Company name removed: it is already part of the logo (saves vertical space) --}}
     </div>
@@ -137,7 +144,7 @@
           <span style="font-size:15px">→</span> <span data-i18n="btn.back">رجوع</span>
         </button>
         @endunless
-        <img src="{{ asset('logo.png').'?v='.@filemtime(public_path('logo.png')) }}" class="tb-logo" alt="وفرة الخليجية للخدمات المالية"
+        <img src="{{ asset('logo.png').'?v='.@filemtime(base_path('logo.png')) }}" class="tb-logo" alt="وفرة الخليجية للخدمات المالية"
              onclick="logoRefresh()" style="cursor:pointer" title="تحديث الصفحة 🔄 / Refresh">
         <div>
           <div class="tb-title">@yield('page-title', 'لوحة المتابعة')</div>
@@ -221,8 +228,9 @@ window.WG = {
 {{-- No 'defer' — per-page scripts in @stack('scripts') and @section('content')
      expect api(), CURRENT_USER, toast() and friends to exist as they parse.
      A sync src= blocks parsing just long enough for app-core.js to run first.
-     The browser caches it after the first load (1yr Cache-Control on /public). --}}
-<script src="{{ asset('js/app-core.js') }}?v={{ @filemtime(public_path('js/app-core.js')) ?: time() }}"></script>
+     filemtime reads from base_path() — the file lives at the repo root (/js/),
+     not public/js/, because document root is public_html/ on this cPanel. --}}
+<script src="{{ asset('js/app-core.js') }}?v={{ @filemtime(base_path('js/app-core.js')) ?: 0 }}"></script>
 
 
 
@@ -233,7 +241,7 @@ window.WG = {
 <div class="mob-header" id="mob-header">
   <button class="mob-burger" onclick="toggleMobSidebar()">☰</button>
   <div class="mob-logo-row">
-    <img src="{{ asset('logo.png').'?v='.@filemtime(public_path('logo.png')) }}" class="mob-logo" alt="وفرة الخليجية للخدمات المالية"
+    <img src="{{ asset('logo.png').'?v='.@filemtime(base_path('logo.png')) }}" class="mob-logo" alt="وفرة الخليجية للخدمات المالية"
          onclick="logoRefresh()" style="cursor:pointer">
     <div class="mob-title"><span data-i18n="company.short">وفرة الخليجية</span><small id="mob-pg-title">لوحة المتابعة</small></div>
   </div>
