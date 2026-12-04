@@ -375,6 +375,11 @@ class CallCenterController extends Controller
         // managers (+ Finance Admins so they see every incoming CC card).
         $this->notifyManagers($card, $request->user());
 
+        // cc_status flipped cc_pending → branch_pending. /cards/summary filters on
+        // cc_status, so that change moves this card in/out of the dashboard set —
+        // bump the version so cached summary is rebuilt on the next read.
+        CardCtrl::bumpCardsVersion();
+
         return response()->json([
             'success' => true,
             'message' => "✅ تم إرسال الكرت #{$card->account_number} للفرع — بانتظار الرد.",
@@ -581,6 +586,9 @@ class CallCenterController extends Controller
             "قَبِل الفرع العميل (📱 {$this->phoneLabel($card)}) — جاري متابعة فتح الحساب."
         );
 
+        // cc_status flipped branch_pending → accepted; summary set changes.
+        CardCtrl::bumpCardsVersion();
+
         return response()->json([
             'success' => true,
             'message' => "تم قبول الكرت. أضف بيانات البروكر والإيداع لإتمامه.",
@@ -637,6 +645,9 @@ class CallCenterController extends Controller
             "رَفَضَ الفرع العميل (📱 {$this->phoneLabel($card)}) — السبب: {$request->reason}",
             ['reason' => $request->reason]
         );
+
+        // cc_status flipped → rejected; summary set changes.
+        CardCtrl::bumpCardsVersion();
 
         return response()->json([
             'success' => true,
@@ -856,6 +867,9 @@ class CallCenterController extends Controller
             ['note' => $request->note]
         );
 
+        // cc_status flipped → in_progress; summary set changes.
+        CardCtrl::bumpCardsVersion();
+
         return response()->json([
             'success' => true,
             'message' => 'تم تسجيل التحديث وإشعار مركز الاتصال. يبقى العميل في قائمة المتابعة.',
@@ -917,6 +931,9 @@ class CallCenterController extends Controller
             "أعلن الفرع أن العميل لا يرغب بفتح الحساب — السبب: {$request->reason}. تم إخراجه من قائمة المتابعة.",
             ['reason' => $request->reason]
         );
+
+        // cc_status flipped → declined; summary set changes.
+        CardCtrl::bumpCardsVersion();
 
         return response()->json([
             'success' => true,
@@ -1043,6 +1060,9 @@ class CallCenterController extends Controller
 
         // Re-notify the target branch's managers (+ Finance Admins), same as a fresh send.
         $this->notifyManagers($card, $request->user());
+
+        // cc_status flipped rejected → branch_pending; summary set changes.
+        CardCtrl::bumpCardsVersion();
 
         return response()->json([
             'success' => true,

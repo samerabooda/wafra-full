@@ -1,7 +1,7 @@
 <?php
 namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
-use App\Models\{CommissionCard, CardModification, ActivityLog};
+use App\Models\{CommissionCard, CardModification, ActivityLog, User};
 use Illuminate\Http\{Request, JsonResponse};
 use Illuminate\Support\Facades\{DB, Validator, Cache};
 use Carbon\Carbon;
@@ -484,6 +484,52 @@ class CommissionCardController extends Controller
     {
         $user = $request->user();
 
+        // ── Cache the full summary payload (Phase-2) ──────────────
+        // The dashboard fires /cards/summary on every page open, and the
+        // method behind it runs ~10 heavy aggregate queries (overall tot,
+        // per-month, per-branch, per-branch-per-month, top-3 brokers, top-3
+        // marketers, top-5 referrals, commission breakdown). On a cold DB
+        // that's 150-300ms per hit; on a crowded shared box it climbs.
+        //
+        // The payload is 100% a function of (user scope, month_from,
+        // month_to, FA's branch_id override) and cards_cache_ver — which
+        // bumpCardsVersion() flips on every write that could change the
+        // numbers (store/update/destroy on cards AND every cc_status
+        // transition in CallCenterController: send / accept / reject /
+        // followup / decline / resend / complete). So a version-keyed
+        // Cache::remember is correct (never serves a stale number past
+        // the next write) and cheap (repeat-hit is one Cache::get).
+        //
+        // TTL 300s is a safety net for the day a write forgets to bump.
+        // try/catch wraps everything with an inline-fallback: if the cache
+        // store is unreachable the method still returns correct data,
+        // just without the speedup.
+        $scopeKey = $user->isScopedToBranch() ? 'b'.$user->branch_id
+                  : (($user->isFinanceAdmin() && $request->branch_id) ? 'fb'.(int)$request->branch_id : 'all');
+        $filterSig = md5(json_encode([$request->month_from, $request->month_to]));
+        $ver       = null;
+        try { $ver = Cache::get('cards_cache_ver', 1); } catch (\Throwable $e) {}
+        $cacheKey  = $ver !== null ? 'cards_summary_v'.$ver.'_'.$scopeKey.'_'.$filterSig : null;
+
+        $build = function () use ($request, $user) {
+            return $this->buildSummaryPayload($request, $user);
+        };
+        try {
+            $payload = $cacheKey ? Cache::remember($cacheKey, 300, $build) : $build();
+        } catch (\Throwable $e) {
+            $payload = $build();
+        }
+        return response()->json($payload);
+    }
+
+    /**
+     * Compute the full /cards/summary payload inline. Pulled out of summary()
+     * so Cache::remember() above can wrap it without changing the query logic,
+     * and so the fallback branch has one call site. Returns the array that
+     * summary() hands directly to response()->json().
+     */
+    private function buildSummaryPayload(Request $request, User $user): array
+    {
         // Live aggregation straight from commission_cards — ALWAYS consistent with the cards list.
         $base = function () use ($request, $user) {
             $q = DB::table('commission_cards as s')->whereNull('s.deleted_at')
@@ -589,7 +635,7 @@ class CommissionCardController extends Controller
             ")->first();
         } catch (\Throwable $e) {}
 
-        return response()->json([
+        return [
             'success'  => true,
             'totals'   => [
                 'count'=>(int)$tot->cnt,'unique'=>(int)$tot->uniq,
@@ -619,7 +665,7 @@ class CommissionCardController extends Controller
             'top_marketers'  => $topMarketers,
             'top_referrals'  => $topReferrals,
             'scope'          => $user->isScopedToBranch() ? ($user->branch?->name_ar ?? 'فرعك') : 'جميع الفروع',
-        ]);
+        ];
     }
 
     // ── GET /api/cards/over-limit ─────────────────────────────
