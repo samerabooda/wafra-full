@@ -1,0 +1,303 @@
+/* ═══════════════════════════════════════════════════════════
+   Wafra Gulf — cards/edit page JS. Extracted from
+   resources/views/cards/edit.blade.php (2.4b, final).
+   Loaded via @push('scripts') AFTER app-core.js + an inline
+   <script> bridge that sets window.EC_CARD_ID from Blade.
+   
+   NOT an IIFE at top level — the inline onchange/oninput/onclick
+   handlers resolve: ecLoad, ecSyncComm (x4 selects), ecSearch,
+   onKindChange, onEcAcqChange, saveEdit, onEditReferral.
+   
+   Preserves the 19602a4 checkValidity walk on #ec-panel before
+   building the save payload (no <form> wrap in edit — a per-field
+   walk is the required replacement for form.reportValidity()).
+   ═══════════════════════════════════════════════════════════ */
+
+const EDT={
+  ar:{
+    tbTitle:'تعديل حساب موجود', titleSearch:'🔍 البحث عن الحساب', btnBack:'← رجوع',
+    lblSearch:'رقم الحساب أو اسم البروكر', phSearch:'ابحث هنا...',
+    lblPick:'اختر الحساب من النتائج', optPick:'— اختر حساباً —',
+    lblBroker:'البروكر', lblBComm:'عمولة البروكر',
+    lblMktr:'المسوّق الداخلي 1', lblMComm:'عمولة المسوّق الداخلي 1',
+    lblExt2:'المسوّق الداخلي 2', lblExt2C:'عمولة المسوّق الداخلي 2',
+    lblExt1:'🌐 مسوّق خارجي', lblExt1C:'عمولة المسوّق الخارجي',
+    lblRef:'🔗 إحالة (Referral) — رقم حساب المُحيل', lblRefC:'عمولة الإحالة',
+    lblKind:'نوع الحساب', kNew:'حساب أساسي (جديد)', kSub:'حساب فرعي — له حساب أساسي', lblParent:'رقم الحساب الأساسي',
+    lblAcq:'👤 نوع استقطاب العميل',
+    acqProspected:'مُستقطَب', acqProspectedSub:'جلبه المسوّق بجهده',
+    acqWalkin:'زائر',         acqWalkinSub:'جاء من نفسه — المسوّق استقبله فقط',
+    lblDep:'إيداع فتح الحساب', lblMon:'الإيداع الشهري المتوقع',
+    lblReason:'⚠️ سبب التعديل (مطلوب)', optReason:'— اختر السبب —',
+    r1:'تصحيح بيانات', r2:'تعديل عمولة', r3:'تغيير بروكر', r4:'تغيير مسوّق',
+    r5:'تحديث إيداع', r6:'تصحيح خطأ', r7:'قرار إداري', r8:'أخرى',
+    lblNotes:'ملاحظات التعديل', histLabel:'📋 سجل التعديلات السابقة',
+    btnSave:'✏️ حفظ التعديلات', btnCancel:'إلغاء', optNone:'— لا يوجد —',
+    stMod:'✏️ معدّل', stNormal:'✅ عادي',
+    errNoCard:'اختر حساباً أولاً', errNoReason:'يرجى تحديد سبب التعديل',
+    successHint:'سيظهر بالأصفر في التقارير 🟡', histBy:'بواسطة',
+  },
+  en:{
+    tbTitle:'Edit Existing Account', titleSearch:'🔍 Search Account', btnBack:'← Back',
+    lblSearch:'Account number or broker name', phSearch:'Search here...',
+    lblPick:'Select account from results', optPick:'— Select an account —',
+    lblBroker:'Broker', lblBComm:'Broker Commission',
+    lblMktr:'Internal Marketer 1', lblMComm:'Internal Marketer 1 Commission',
+    lblExt2:'Internal Marketer 2', lblExt2C:'Internal Marketer 2 Commission',
+    lblExt1:'🌐 External Marketer', lblExt1C:'External Marketer Commission',
+    lblRef:'🔗 Referral — Referrer Account Number', lblRefC:'Referral Commission',
+    lblKind:'Account Type', kNew:'Primary (new) account', kSub:'Sub account — has a main account', lblParent:'Main Account Number',
+    lblAcq:'👤 Acquisition Type',
+    acqProspected:'Prospected', acqProspectedSub:'The marketer actively brought them in',
+    acqWalkin:'Visitor',         acqWalkinSub:'Came on their own — the marketer only received them',
+    lblDep:'Opening Deposit', lblMon:'Expected Monthly Deposit',
+    lblReason:'⚠️ Reason for Edit (required)', optReason:'— Select reason —',
+    r1:'Data correction', r2:'Commission adjustment', r3:'Broker change', r4:'Marketer change',
+    r5:'Deposit update', r6:'Error correction', r7:'Administrative decision', r8:'Other',
+    lblNotes:'Edit Notes', histLabel:'📋 Previous Modifications',
+    btnSave:'✏️ Save Changes', btnCancel:'Cancel', optNone:'— None —',
+    stMod:'✏️ Modified', stNormal:'✅ Active',
+    errNoCard:'Please select an account first', errNoReason:'Please specify a reason for the edit',
+    successHint:'Will appear highlighted in reports 🟡', histBy:'by',
+  }
+};
+function edtL()   { return (typeof curLang!=='undefined'?curLang:localStorage.getItem('wg_lang'))||'ar'; }
+function edt(key) { const l=edtL(); return EDT[l]?.[key]??EDT.ar[key]??key; }
+
+function edtApplyLang(){
+  const map={
+    'edt-title-search':'titleSearch','edt-btn-back':'btnBack',
+    'edt-lbl-search':'lblSearch','edt-lbl-pick':'lblPick',
+    'edt-lbl-broker':'lblBroker','edt-lbl-bcomm':'lblBComm',
+    'edt-lbl-mktr':'lblMktr','edt-lbl-mcomm':'lblMComm',
+    'edt-lbl-ext1':'lblExt1','edt-lbl-ext1c':'lblExt1C',
+    'edt-lbl-ext2':'lblExt2','edt-lbl-ext2c':'lblExt2C',
+    'edt-lbl-ref':'lblRef','edt-lbl-refc':'lblRefC',
+    'edt-lbl-kind':'lblKind','edt-lbl-parent':'lblParent',
+    'edt-lbl-acq':'lblAcq',
+    'edt-lbl-acq-p':'acqProspected','edt-lbl-acq-p-sub':'acqProspectedSub',
+    'edt-lbl-acq-w':'acqWalkin',   'edt-lbl-acq-w-sub':'acqWalkinSub',
+    'edt-lbl-dep':'lblDep','edt-lbl-mon':'lblMon',
+    'edt-lbl-reason':'lblReason','edt-lbl-notes':'lblNotes',
+    'edt-hist-label':'histLabel','edt-btn-save':'btnSave','edt-btn-cancel':'btnCancel',
+  };
+  Object.entries(map).forEach(([id,key])=>{const el=document.getElementById(id);if(el)el.textContent=edt(key);});
+  const optMap={
+    'edt-opt-pick':'optPick','edt-opt-reason':'optReason',
+    'edt-opt-knew':'kNew','edt-opt-ksub':'kSub',
+    'edt-r1':'r1','edt-r2':'r2','edt-r3':'r3','edt-r4':'r4',
+    'edt-r5':'r5','edt-r6':'r6','edt-r7':'r7','edt-r8':'r8',
+  };
+  Object.entries(optMap).forEach(([id,key])=>{const el=document.getElementById(id);if(el)el.textContent=edt(key);});
+  const s=document.getElementById('ec-search');if(s)s.placeholder=edt('phSearch');
+  const tb=document.querySelector('.tb-title');if(tb)tb.textContent=edt('tbTitle');
+}
+const _edtOrig=window.applyLang;
+window.applyLang=function(lang){if(_edtOrig)_edtOrig(lang);edtApplyLang();};
+
+let ecCardId=null;
+async function initSelects(){
+  const emps=await api('GET','/employees?status=approved&slim=1&all_branches=1&recent=1');
+  if(!emps.success)return;
+  const _br=e=>{const b=e.branch&&(e.branch.name_ar||e.branch.name_en); return b?(' — '+b):'';};
+  ['ec-broker','ec-marketer','ec-ext1','ec-ext2'].forEach(id=>{
+    const s=document.getElementById(id);
+    // Empty value = "Self" (the account has no broker/marketer — direct/self-sourced).
+    s.innerHTML=`<option value="">Self</option>`;
+    emps.data.forEach(e=>{const o=document.createElement('option');o.value=e.id;o.textContent=e.name+_br(e)+(e.role==='external'?' 🌐':e.role==='marketing'?' 📢':' 🏦');s.appendChild(o);});
+  });
+}
+// "Self" (empty person) → its commission is forced to 0 and disabled.
+function ecSyncComm(selId, inpId, def){
+  var v=document.getElementById(selId).value, inp=document.getElementById(inpId); if(!inp) return;
+  var real=!!v;
+  inp.disabled=!real;
+  if(!real) inp.value='0';
+  else if(def && !parseFloat(inp.value)) inp.value=String(def);
+}
+async function ecSearch(q){
+  if(q.length<2)return;
+  const r=await api('GET',`/cards?search=${encodeURIComponent(q)}&per_page=15`);
+  if(!r.success)return;
+  const sel=document.getElementById('ec-sel');
+  sel.innerHTML=`<option value="">${edt('optPick')}</option>`;
+  (r.data?.data||[]).forEach(c=>{
+    const o=document.createElement('option');o.value=c.id;
+    o.textContent=`#${c.account_number} — ${c.broker?.name||'—'} (${c.month})${c.status==='modified'?' ✏️ '+edt('stMod'):''}`;
+    sel.appendChild(o);
+  });
+}
+async function ecLoad(id,pre){
+  if(!id)return;
+  ecCardId=id;
+  const r=pre||await api('GET',`/cards/${id}`);
+  if(!r.success)return;
+  const c=r.data;
+  document.getElementById('ec-panel').style.display='block';
+  document.getElementById('ec-title').textContent='#'+c.account_number+' — '+c.month;
+  document.getElementById('ec-sub').textContent=(c.broker?.name||'—')+' · '+c.account_kind;
+  document.getElementById('ec-status-badge').innerHTML=c.status==='modified'
+    ?`<span class="badge badge-orange">${edt('stMod')}</span>`
+    :`<span class="badge badge-blue">${edt('stNormal')}</span>`;
+  // The picker only lists employees from the last 2 years; make sure THIS card's current
+  // broker/marketer are present even if older (so the value isn't lost).
+  function _ecEnsureOpt(selId, emp){
+    if(!emp || !emp.id) return; var s=document.getElementById(selId); if(!s) return;
+    if(![].some.call(s.options,function(o){return o.value==String(emp.id);})){
+      var o=document.createElement('option'); o.value=emp.id;
+      var b=emp.branch&&(emp.branch.name_ar||emp.branch.name_en);
+      o.textContent=emp.name+(b?' — '+b:''); s.appendChild(o);
+    }
+  }
+  _ecEnsureOpt('ec-broker',c.broker); _ecEnsureOpt('ec-marketer',c.marketer);
+  _ecEnsureOpt('ec-ext1',c.ext_marketer1); _ecEnsureOpt('ec-ext2',c.ext_marketer2);
+  document.getElementById('ec-broker').value=c.broker_id||'';
+  document.getElementById('ec-bc').value=c.broker_commission||0;
+  document.getElementById('ec-marketer').value=c.marketer_id||'';
+  document.getElementById('ec-mc').value=c.marketer_commission||0;
+  document.getElementById('ec-ext1').value=c.ext_marketer1_id||'';
+  document.getElementById('ec-ec1').value=c.ext_commission1||0;
+  document.getElementById('ec-ext2').value=c.ext_marketer2_id||'';
+  document.getElementById('ec-ec2').value=c.ext_commission2||0;
+  // Self (empty person) → commission disabled & 0
+  ecSyncComm('ec-broker','ec-bc'); ecSyncComm('ec-marketer','ec-mc'); ecSyncComm('ec-ext1','ec-ec1'); ecSyncComm('ec-ext2','ec-ec2');
+  document.getElementById('ec-ref').value=c.referral_account||'';
+  document.getElementById('ec-refname').value='';
+  document.getElementById('ec-refc').value=c.referral_commission||0;
+  onEditReferral();
+  document.getElementById('ec-kind').value=(c.account_kind==='sub'?'sub':'new');
+  document.getElementById('ec-parent').value=c.parent_account||'';
+  onKindChange();
+  // Acquisition type — walk_in only if explicitly set; otherwise prospected
+  var acqW=document.getElementById('ec-acq-w'), acqP=document.getElementById('ec-acq-p');
+  if(c.acquisition_type==='walk_in'){ if(acqW) acqW.checked=true; }
+  else{ if(acqP) acqP.checked=true; }
+  onEcAcqChange();
+  document.getElementById('ec-dep').value=c.initial_deposit||0;
+  document.getElementById('ec-mon').value=c.monthly_deposit||0;
+  document.getElementById('ec-reason').value='';
+  document.getElementById('ec-notes').value='';
+  const mods=c.modifications||[];
+  if(mods.length){
+    document.getElementById('ec-history').style.display='block';
+    document.getElementById('ec-hist-list').innerHTML=mods.map(m=>`<div style="background:rgba(245,166,35,.06);border:1px solid rgba(245,166,35,.2);border-radius:8px;padding:8px 12px;margin-bottom:6px;font-size:11px"><b style="color:var(--or)">${esc(m.reason)}</b> — ${new Date(m.modified_at).toLocaleDateString()} — ${edt('histBy')}: ${esc(m.modified_by?.name||'—')}${m.notes?'<br><span style="color:var(--mu)">'+esc(m.notes)+'</span>':''}</div>`).join('');
+  }
+  window.scrollTo(0,document.getElementById('ec-panel').offsetTop-100);
+}
+function onKindChange(){
+  const isSub=document.getElementById('ec-kind').value==='sub';
+  const w=document.getElementById('ec-parent-wrap');
+  if(w)w.style.display=isSub?'':'none';
+  if(!isSub){const p=document.getElementById('ec-parent');if(p)p.value='';const m=document.getElementById('ec-parent-msg');if(m)m.textContent='';}
+}
+function onEcAcqChange(){
+  document.querySelectorAll('.ec-acq-opt').forEach(function(lbl){
+    var r=lbl.querySelector('input[type="radio"]'); if(!r) return;
+    if(r.checked){
+      lbl.style.borderColor = r.value==='walk_in' ? '#c2761a' : 'var(--pri)';
+      lbl.style.background  = r.value==='walk_in' ? 'rgba(245,166,35,.09)' : 'rgba(26,173,186,.08)';
+      lbl.style.boxShadow   = '0 0 0 3px ' + (r.value==='walk_in' ? 'rgba(245,166,35,.18)' : 'rgba(26,173,186,.18)');
+    } else {
+      lbl.style.borderColor='var(--brd2)'; lbl.style.background='var(--bg3)'; lbl.style.boxShadow='';
+    }
+  });
+}
+let _ecRefT=null;
+window._ecRefMap = window._ecRefMap || {};
+(async function ecLoadReferrers(){
+  try{
+    const r=await api('GET','/cards/referrer-names');
+    if(r&&r.success){
+      var dl=document.getElementById('ec-ref-datalist');
+      (r.data||[]).forEach(function(x){
+        window._ecRefMap[String(x.account)]=x.name||'';
+        if(dl){var o=document.createElement('option');o.value=x.account;o.textContent=x.name||'';dl.appendChild(o);}
+      });
+    }
+  }catch(e){}
+})();
+function onEditReferral(){
+  const acc=(document.getElementById('ec-ref').value||'').trim();
+  const msg=document.getElementById('ec-ref-msg');
+  const en=(typeof curLang!=='undefined'&&curLang==='en');
+  if(!msg)return;
+  if(!acc){msg.textContent='';return;}
+  var nm=window._ecRefMap[acc];
+  if(nm){msg.style.color='var(--gr)';msg.innerHTML='✓ '+(en?'Referrer':'المحيل')+': <b>'+nm+'</b>';_ecSetName(nm);return;}
+  msg.style.color='var(--mu)';msg.textContent=en?'Checking…':'جارٍ التحقق…';
+  clearTimeout(_ecRefT);
+  _ecRefT=setTimeout(async()=>{
+    const r=await api('GET','/cards/account-name?account='+encodeURIComponent(acc));
+    if(r&&r.name){window._ecRefMap[acc]=r.name;msg.style.color='var(--gr)';msg.innerHTML='✓ '+(en?'Referrer':'المحيل')+': <b>'+r.name+'</b>';_ecSetName(r.name);}
+    else{msg.style.color='var(--or)';msg.innerHTML=en?'✍️ New referrer — type the name on the right to save it':'✍️ مُحيل جديد — اكتب الاسم في الخانة المجاورة ليُحفظ تلقائيًا';}
+  },400);
+}
+function _ecSetName(nm){var el=document.getElementById('ec-refname');if(el && !el.value.trim())el.value=nm||'';}
+async function saveEdit(){
+  if(!ecCardId){toast(edt('errNoCard'),'error');return;}
+  const reason=document.getElementById('ec-reason').value;
+  if(!reason){toast(edt('errNoReason'),'error');return;}
+  // Panel is a <div>, not a <form>, so HTML5 validation never fires on its
+  // own. Walk each input/select/textarea and ask each for its validity —
+  // the first that fails gets focused with its native bubble, we bail out.
+  // Honours every min/max/step/pattern attribute without listing fields here.
+  var _panel = document.getElementById('ec-panel');
+  if (_panel) {
+    var _fields = _panel.querySelectorAll('input, select, textarea');
+    for (var _i = 0; _i < _fields.length; _i++) {
+      if (!_fields[_i].checkValidity()) { _fields[_i].reportValidity(); return; }
+    }
+  }
+  const r=await api('PUT',`/cards/${ecCardId}`,{
+    broker_id:parseInt(document.getElementById('ec-broker').value)||null,
+    broker_commission:parseFloat(document.getElementById('ec-bc').value)||0,
+    marketer_id:parseInt(document.getElementById('ec-marketer').value)||null,
+    marketer_commission:parseFloat(document.getElementById('ec-mc').value)||0,
+    ext_marketer1_id:parseInt(document.getElementById('ec-ext1').value)||null,
+    ext_commission1:parseFloat(document.getElementById('ec-ec1').value)||0,
+    ext_marketer2_id:parseInt(document.getElementById('ec-ext2').value)||null,
+    ext_commission2:parseFloat(document.getElementById('ec-ec2').value)||0,
+    referral_account:(document.getElementById('ec-ref').value||'').trim()||null,
+    referral_name:(document.getElementById('ec-refname').value||'').trim()||null,
+    referral_commission:(document.getElementById('ec-ref').value||'').trim()?(parseFloat(document.getElementById('ec-refc').value)||0):0,
+    account_kind:document.getElementById('ec-kind').value==='sub'?'sub':'new',
+    acquisition_type: (document.querySelector('input[name="ec_acq"]:checked')?.value) || 'prospected',
+    parent_account:document.getElementById('ec-kind').value==='sub'?((document.getElementById('ec-parent').value||'').replace(/[^0-9]/g,'')||null):null,
+    initial_deposit:parseFloat(document.getElementById('ec-dep').value)||0,
+    monthly_deposit:parseFloat(document.getElementById('ec-mon').value)||0,
+    reason,notes:document.getElementById('ec-notes').value,
+  });
+  if(r.success){
+    document.getElementById('ec-alert-ok').textContent='✅ '+r.message+' — '+edt('successHint');
+    document.getElementById('ec-alert-ok').classList.add('show');
+    document.getElementById('ec-alert-err').classList.remove('show');
+    ecLoad(ecCardId);window.scrollTo(0,0);
+  }else{
+    document.getElementById('ec-alert-err').textContent='❌ '+r.message;
+    document.getElementById('ec-alert-err').classList.add('show');
+  }
+}
+edtApplyLang();
+
+// EC_CARD_ID bridge: set inline from Blade before this file loads.
+// Non-zero when the user hit /cards/{id}/edit directly; 0 or absent
+// on /cards/edit (the search landing). Branch picks the right boot.
+if (typeof window.EC_CARD_ID === 'number' && window.EC_CARD_ID > 0) {
+  // Opening a specific card: hide the search panel INSTANTLY (no 5-second flash),
+  // show the edit panel in a loading state, then load selects + card in parallel.
+  (function(){
+    var sp=document.getElementById('edt-title-search');
+    if(sp){ var pn=sp.closest('.panel'); if(pn) pn.style.display='none'; }
+    var ep=document.getElementById('ec-panel'); if(ep) ep.style.display='block';
+    var ttl=document.getElementById('ec-title');
+    if(ttl) ttl.textContent=((typeof curLang!=='undefined'?curLang:localStorage.getItem('wg_lang'))==='en'?'Loading…':'جارٍ التحميل…');
+    var _cid = window.EC_CARD_ID;
+    var _cardP = _cid ? api('GET','/cards/'+_cid) : null;   // fetch the card in PARALLEL with the employee dropdowns
+    Promise.resolve(initSelects()).catch(function(){}).then(function(){
+      if(_cardP){ _cardP.then(function(r){ ecLoad(_cid,r); }).catch(function(){ ecLoad(_cid); }); }
+      else ecLoad(_cid);
+    });
+  })();
+} else {
+  initSelects();
+}
