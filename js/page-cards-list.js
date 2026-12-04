@@ -115,23 +115,39 @@ window.addEventListener('error', function(ev){
   function ensureMenu(){
     var m=document.getElementById('k-fmenu');
     if(!m){m=document.createElement('div');m.id='k-fmenu';m.className='k-fmenu';document.body.appendChild(m);
-      document.addEventListener('click',function(ev){if(m.style.display==='block'&&!m.contains(ev.target))m.style.display='none';});
+      document.addEventListener('click',function(ev){if(m.style.display!=='none'&&!m.contains(ev.target))m.style.display='none';});
       window.addEventListener('resize',function(){m.style.display='none';});}
     return m;
   }
+  // 2.4c (apply-bar fix): flip-aware positioning. Previously a long list near
+  // the viewport bottom pushed the Apply/Clear bar off-screen because the only
+  // top clamp was Math.max(8, …). Now the menu flips ABOVE the anchor if there
+  // isn't enough room below, and max-height is capped to the chosen side so
+  // the list scrolls internally while the Apply bar stays pinned at the
+  // bottom of the menu (via .k-fmenu flex-column CSS).
   function positionMenu(anchor){
     var m=document.getElementById('k-fmenu');if(!m||!anchor)return;
-    var r=anchor.getBoundingClientRect(),w=m.offsetWidth||240;
-    var left=Math.min(Math.max(8,r.right-w),window.innerWidth-w-8);
-    var top=Math.min(r.bottom+4,window.innerHeight-m.offsetHeight-8);
-    m.style.left=left+'px';m.style.top=Math.max(8,top)+'px';
+    m._anchor=anchor;
+    var r=anchor.getBoundingClientRect(),w=m.offsetWidth||260;
+    var isRtl=(document.documentElement.getAttribute('dir')||'').toLowerCase()==='rtl'
+      ||(document.body&&getComputedStyle(document.body).direction==='rtl');
+    var left=isRtl?Math.max(8,r.left):Math.min(Math.max(8,r.right-w),window.innerWidth-w-8);
+    left=Math.max(8,Math.min(left,window.innerWidth-w-8));
+    var below=Math.max(0,window.innerHeight-r.bottom-12);
+    var above=Math.max(0,r.top-12);
+    var placeBelow=(below>=320)||(below>=above);
+    var cap=Math.max(200,Math.min(420,placeBelow?below:above));
+    m.style.maxHeight=cap+'px';
+    var mh=m.offsetHeight||Math.min(420,cap);
+    var top=placeBelow?(r.bottom+4):Math.max(8,r.top-mh-4);
+    m.style.left=left+'px';m.style.top=top+'px';
   }
   window.kMenu=function(ev,col){
     ev.stopPropagation();KFCOL=col;KFSEARCH='';KFITEMS=[];KFWORK=new Set();
     var anchor=ev.currentTarget;
     ensureMenu();var m=document.getElementById('k-fmenu');
     m.innerHTML='<div style="padding:26px;text-align:center"><span class="k-spin"></span></div>';
-    m.style.display='block';positionMenu(anchor);
+    m.style.display='flex';positionMenu(anchor);
     // Distinct values come from the SERVER (no full client dataset needed).
     api('GET','/cards/distinct?col='+encodeURIComponent(col)).then(function(r){
       if(KFCOL!==col)return;                       // user moved on

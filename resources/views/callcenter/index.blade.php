@@ -126,7 +126,9 @@
 .cc-cards-table thead th.kh .ar{display:inline-block;font-size:9px;margin:0 3px;color:#a898ff}
 .cc-cards-table thead th.kh .kh-fn{display:inline-block;font-size:10px;opacity:.6;margin-inline-start:3px}
 .cc-cards-table thead th.kh.flt .kh-fn{opacity:1;color:#a898ff}
-.k-fmenu{display:none;position:fixed;width:260px;max-height:420px;background:var(--card-bg);border:1px solid var(--card-brd);border-radius:11px;box-shadow:0 14px 42px rgba(0,0,0,.42);padding:9px;z-index:9000;overflow:hidden;font-family:'Tajawal',sans-serif}
+/* 2.4c (apply-bar fix): flex column so .kfm-act (Apply/Clear) pins to bottom even
+   when the list is long; viewport-aware max-height prevents off-screen overflow. */
+.k-fmenu{display:none;position:fixed;width:260px;max-height:min(420px,calc(100vh - 16px));background:var(--card-bg);border:1px solid var(--card-brd);border-radius:11px;box-shadow:0 14px 42px rgba(0,0,0,.42);padding:9px;z-index:9000;overflow:hidden;font-family:'Tajawal',sans-serif;flex-direction:column}
 .kfm-srt{display:flex;gap:6px;margin-bottom:7px}
 .kfm-srt button{flex:1;padding:5px 7px;border-radius:7px;border:1px solid var(--brd2);background:var(--bg3);color:var(--tx);font-size:11px;font-weight:700;cursor:pointer}
 .kfm-srt button:hover{border-color:#7b68ee;color:#a898ff}
@@ -136,11 +138,11 @@
 .kfm-it input{margin:0;flex-shrink:0}
 .kfm-it span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kfm-all{border-bottom:1px solid var(--brd1);padding-bottom:7px;margin-bottom:4px;font-weight:800}
-.kfm-list{max-height:220px;overflow-y:auto;margin-bottom:7px;padding-inline-end:3px}
+.kfm-list{flex:1 1 auto;min-height:80px;max-height:none;overflow-y:auto;margin-bottom:7px;padding-inline-end:3px}
 .kfm-list::-webkit-scrollbar{width:6px}
 .kfm-list::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:3px}
 .kfm-note{color:var(--mu);font-size:10px;padding:5px;text-align:center}
-.kfm-act{display:flex;gap:6px;padding-top:7px;border-top:1px solid var(--brd1)}
+.kfm-act{flex-shrink:0;display:flex;gap:6px;padding-top:7px;border-top:1px solid var(--brd1);margin-top:auto}
 .kfm-ok,.kfm-cl{flex:1;padding:7px;border-radius:7px;border:0;font-weight:800;font-size:11.5px;cursor:pointer}
 .kfm-ok{background:linear-gradient(135deg,#7b68ee,#5f4bc4);color:#fff}
 .kfm-ok:hover{filter:brightness(1.08)}
@@ -980,21 +982,30 @@ function cckEnsureMenu(){
     m.id = 'cck-fmenu'; m.className = 'k-fmenu';
     document.body.appendChild(m);
     document.addEventListener('click', function(ev){
-      if (m.style.display==='block' && !m.contains(ev.target)) m.style.display='none';
+      if (m.style.display!=='none' && !m.contains(ev.target)) m.style.display='none';
     });
     window.addEventListener('resize', function(){ m.style.display='none'; });
   }
   return m;
 }
+// 2.4c (apply-bar fix): flip-aware + per-side max-height cap so .kfm-act
+// (Apply/Clear) stays visible even when there isn't enough room below the anchor.
 function cckPosition(anchor){
   var m = document.getElementById('cck-fmenu'); if (!m || !anchor) return;
+  m._anchor = anchor;
   var r = anchor.getBoundingClientRect(), w = m.offsetWidth||260;
   var isRtl = (document.documentElement.getAttribute('dir')||'').toLowerCase()==='rtl'
     || (document.body && getComputedStyle(document.body).direction==='rtl');
   var left = isRtl ? Math.max(8, r.left) : Math.min(Math.max(8, r.right-w), window.innerWidth-w-8);
   left = Math.max(8, Math.min(left, window.innerWidth-w-8));
-  var top = Math.min(r.bottom+4, window.innerHeight-(m.offsetHeight||300)-8);
-  m.style.left = left+'px'; m.style.top = Math.max(8, top)+'px';
+  var below = Math.max(0, window.innerHeight - r.bottom - 12);
+  var above = Math.max(0, r.top - 12);
+  var placeBelow = (below >= 320) || (below >= above);
+  var cap = Math.max(200, Math.min(420, placeBelow ? below : above));
+  m.style.maxHeight = cap + 'px';
+  var mh = m.offsetHeight || Math.min(420, cap);
+  var top = placeBelow ? (r.bottom + 4) : Math.max(8, r.top - mh - 4);
+  m.style.left = left+'px'; m.style.top = top+'px';
 }
 
 /* Open the menu for a column — ev: click event, col: column key, filterable: 1/0 */
@@ -1039,7 +1050,7 @@ window.cckMenu = function(ev, col, filterable){
     // Sort-only menu (no value list)
     cckBuildShell(/*withList=*/false);
   }
-  m.style.display = 'block';
+  m.style.display = 'flex'; // 2.4c: flex so .kfm-act pins to bottom via column layout
   cckPosition(anchor);
 };
 function cckBuildShell(withList){

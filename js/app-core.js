@@ -613,7 +613,7 @@ try { window.fmt = fmt; window.fmtK = fmtK; window.esc = esc; } catch(e){}
       m.id = 'khf-fmenu'; m.className = 'k-fmenu';
       document.body.appendChild(m);
       document.addEventListener('click', function(ev){
-        if (m.style.display === 'block' && !m.contains(ev.target)) { m.style.display = 'none'; _open = null; }
+        if (m.style.display !== 'none' && !m.contains(ev.target)) { m.style.display = 'none'; _open = null; }
       });
       window.addEventListener('resize', function(){ m.style.display = 'none'; _open = null; });
       window.addEventListener('scroll', function(){ m.style.display = 'none'; _open = null; }, true);
@@ -621,16 +621,29 @@ try { window.fmt = fmt; window.fmtK = fmtK; window.esc = esc; } catch(e){}
     return m;
   }
 
+  // 2.4c (apply-bar fix): flip-aware positioning + per-side max-height cap.
+  // A long list near the viewport bottom used to push the Apply/Clear bar off-screen
+  // (the only clamp was Math.max(8, …)). Now the menu flips above the anchor when
+  // there isn't enough room below, and its max-height is capped to the chosen side
+  // so the list scrolls internally while the Apply bar stays pinned at the bottom
+  // of the menu (via .k-fmenu flex-column CSS in css/app-core.css).
   function _position(m, anchor){
     if (!m || !anchor) return;
+    m._anchor = anchor;
     var r = anchor.getBoundingClientRect(), w = m.offsetWidth || 260;
     var isRtl = (document.documentElement.getAttribute('dir') || '').toLowerCase() === 'rtl'
       || (document.body && getComputedStyle(document.body).direction === 'rtl');
     var left = isRtl ? Math.max(8, r.left) : Math.min(Math.max(8, r.right - w), window.innerWidth - w - 8);
     left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
-    var top = Math.min(r.bottom + 4, window.innerHeight - (m.offsetHeight || 300) - 8);
+    var below = Math.max(0, window.innerHeight - r.bottom - 12);
+    var above = Math.max(0, r.top - 12);
+    var placeBelow = (below >= 320) || (below >= above);
+    var cap = Math.max(200, Math.min(420, placeBelow ? below : above));
+    m.style.maxHeight = cap + 'px';
+    var mh = m.offsetHeight || Math.min(420, cap);
+    var top = placeBelow ? (r.bottom + 4) : Math.max(8, r.top - mh - 4);
     m.style.left = left + 'px';
-    m.style.top  = Math.max(8, top) + 'px';
+    m.style.top  = top + 'px';
   }
 
   function _applyFilterSort(inst, rows){
@@ -809,7 +822,7 @@ try { window.fmt = fmt; window.fmtK = fmtK; window.esc = esc; } catch(e){}
       _buildShell(inst, col, col.filterable !== false);
       if (col.filterable !== false) _renderList(inst);
       var m = document.getElementById('khf-fmenu');
-      m.style.display = 'block';
+      m.style.display = 'flex'; // 2.4c: flex so .kfm-act pins to bottom via column layout
       _position(m, th);
     },
     _sort: function(dir){

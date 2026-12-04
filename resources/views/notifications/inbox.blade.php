@@ -38,8 +38,11 @@
 .ib-empty{text-align:center;padding:50px 14px;color:var(--mu)}
 .ib-count{font-size:11px;color:var(--mu);font-weight:700}
 
-/* Filter menu — copied from CC pattern */
-#ib-fmenu{position:fixed;z-index:2147483000;background:var(--bg3);border:1px solid var(--card-brd);border-radius:12px;padding:10px;box-shadow:0 24px 60px rgba(0,0,0,.6);display:none;width:260px;max-height:80vh;overflow-y:auto}
+/* Filter menu — copied from CC pattern. 2.4c: flex column + internal list
+   scrolling so .kfm-act (Apply/Clear) stays visible at the bottom even when
+   the list is long; previously overflow-y:auto on the menu itself scrolled
+   Apply out of view when it was below the fold. */
+#ib-fmenu{position:fixed;z-index:2147483000;background:var(--bg3);border:1px solid var(--card-brd);border-radius:12px;padding:10px;box-shadow:0 24px 60px rgba(0,0,0,.6);display:none;width:260px;max-height:min(420px,calc(100vh - 16px));overflow:hidden;flex-direction:column}
 .kfm-srt{display:flex;gap:6px;margin-bottom:7px}
 .kfm-srt button{flex:1;padding:5px 7px;border-radius:7px;border:1px solid var(--brd2);background:var(--bg3);color:var(--tx);font-size:11px;font-weight:700;cursor:pointer}
 .kfm-srt button:hover{border-color:#7b68ee;color:#a898ff}
@@ -49,11 +52,11 @@
 .kfm-it input{margin:0;flex-shrink:0}
 .kfm-it span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kfm-all{border-bottom:1px solid var(--brd1);padding-bottom:7px;margin-bottom:4px;font-weight:800}
-.kfm-list{max-height:220px;overflow-y:auto;margin-bottom:7px;padding-inline-end:3px}
+.kfm-list{flex:1 1 auto;min-height:80px;max-height:none;overflow-y:auto;margin-bottom:7px;padding-inline-end:3px}
 .kfm-list::-webkit-scrollbar{width:6px}
 .kfm-list::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:3px}
 .kfm-note{color:var(--mu);font-size:10px;padding:5px;text-align:center}
-.kfm-act{display:flex;gap:6px;padding-top:7px;border-top:1px solid var(--brd1)}
+.kfm-act{flex-shrink:0;display:flex;gap:6px;padding-top:7px;border-top:1px solid var(--brd1);margin-top:auto}
 .kfm-ok,.kfm-cl{flex:1;padding:7px;border-radius:7px;border:0;font-weight:800;font-size:11.5px;cursor:pointer}
 .kfm-ok{background:linear-gradient(135deg,#7b68ee,#5f4bc4);color:#fff}
 .kfm-ok:hover{filter:brightness(1.08)}
@@ -271,16 +274,25 @@
       m.style.display='none';
     });
   }
+  // 2.4c: flip-aware + per-side max-height cap so .kfm-act stays visible even
+  // when there isn't enough room below the anchor.
   function ibkPosition(anchor){
-    var m = document.getElementById('ib-fmenu');
+    var m = document.getElementById('ib-fmenu'); if (!m || !anchor) return;
+    m._anchor = anchor;
     var r = anchor.getBoundingClientRect();
-    var top = r.bottom + 4;
+    var mw = m.offsetWidth || 260;
     var left = r.left;
-    var mw = 260;
     if (left + mw > window.innerWidth - 10) left = window.innerWidth - mw - 10;
     if (left < 10) left = 10;
-    m.style.top = top + 'px';
+    var below = Math.max(0, window.innerHeight - r.bottom - 12);
+    var above = Math.max(0, r.top - 12);
+    var placeBelow = (below >= 320) || (below >= above);
+    var cap = Math.max(200, Math.min(420, placeBelow ? below : above));
+    m.style.maxHeight = cap + 'px';
+    var mh = m.offsetHeight || Math.min(420, cap);
+    var top = placeBelow ? (r.bottom + 4) : Math.max(8, r.top - mh - 4);
     m.style.left = left + 'px';
+    m.style.top = top + 'px';
   }
   window.ibkMenu = function(ev, col, filterable){
     ev.stopPropagation();
@@ -316,7 +328,7 @@
     } else {
       ibkBuildShell(false);
     }
-    m.style.display = 'block';
+    m.style.display = 'flex'; // 2.4c: flex so .kfm-act pins to bottom via column layout
     ibkPosition(anchor);
   };
   function ibkBuildShell(withList){
