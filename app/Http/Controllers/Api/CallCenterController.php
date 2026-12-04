@@ -133,6 +133,7 @@ class CallCenterController extends Controller
             // Phone is now the PRIMARY required field — the lead is identified by it.
             'client_phone'        => ['required', 'regex:/^\d{6,15}$/'],
             'client_country_code' => 'nullable|string|max:8',
+            'client_name'         => 'nullable|string|max:120',
             'client_source'       => 'nullable|string|max:120',
             // Safety-net cap: $100/lot catches concatenation / paste-into-wrong-field
             // errors without blocking the $7/lot business cap, which the over-limit
@@ -221,6 +222,7 @@ class CallCenterController extends Controller
                 'notes'               => $request->notes,
                 'client_phone'        => $request->client_phone,
                 'client_country_code' => $request->client_country_code ?: '+965',
+                'client_name'         => $request->client_name,
                 'client_source'       => $request->client_source,
                 'cc_status'           => 'cc_pending',
                 'status'              => 'new_added',
@@ -276,6 +278,7 @@ class CallCenterController extends Controller
             'notes'             => 'nullable|string|max:2000',
             'client_phone'        => ['sometimes', 'required', 'regex:/^\d{6,15}$/'],
             'client_country_code' => 'nullable|string|max:8',
+            'client_name'         => 'nullable|string|max:120',
             'client_source'       => 'nullable|string|max:120',
             'cc_agent_commission'   => 'nullable|numeric|min:0|max:100',
             'cc_manager_commission' => 'nullable|numeric|min:0|max:100',
@@ -292,7 +295,7 @@ class CallCenterController extends Controller
 
         $fields = $request->only([
             'account_number','month','month_date','account_type_id','account_status_id',
-            'trading_type_id','account_kind','notes','client_phone','client_country_code','client_source',
+            'trading_type_id','account_kind','notes','client_phone','client_country_code','client_name','client_source',
             'cc_agent_commission','cc_manager_commission','initial_deposit',
         ]);
         $fields['parent_account'] = ($request->account_kind === 'sub')

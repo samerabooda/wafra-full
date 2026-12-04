@@ -231,7 +231,7 @@ function rowHtml(c,n){
   }
   return `<tr>
     <td style="color:var(--mu);font-size:11px">${n}</td>
-    <td class="lead-phone-cell" dir="ltr">📱 ${_e(phoneOf(c))}</td>
+    <td class="lead-phone-cell" dir="ltr">📱 ${_e(phoneOf(c))}${c.client_name?`<div style="font-weight:700;color:var(--pri2);direction:rtl;font-family:'Tajawal',sans-serif;font-size:12px;margin-top:3px">👤 ${_e(c.client_name)}</div>`:''}</td>
     <td>${_e(c.client_source||'—')}</td>
     <td style="font-weight:600">${_e(branchName)}</td>
     <td>${_e(c.cc_agent?.name ?? '—')}</td>
@@ -268,7 +268,8 @@ async function loadLeads(view){
 let _outId=null;
 function openOutcome(id){
   _outId=id; const c=_leads.find(x=>x.id===id);
-  document.getElementById('out-phone').textContent='📱 '+(c?phoneOf(c):'');
+  // Show phone + client name (if present) on the call-outcome modal title.
+  document.getElementById('out-phone').textContent='📱 '+(c?phoneOf(c):'')+(c&&c.client_name?' · 👤 '+c.client_name:'');
   document.getElementById('out-note').value='';
   document.getElementById('out-err').classList.remove('show');
   document.getElementById('modal-outcome').style.display='flex';
@@ -333,7 +334,7 @@ async function showLog(id){
   const summary = c ? `
     <div class="lg-sum">
       <div>
-        <div class="lg-sum-phone">📱 ${_e(phoneOf(c))}</div>
+        <div class="lg-sum-phone">📱 ${_e(phoneOf(c))}${c.client_name?` <span style="font-size:14px;color:var(--pri2);font-family:'Tajawal',sans-serif">· 👤 ${_e(c.client_name)}</span>`:''}</div>
         <div class="lg-sum-meta">🏢 ${_e(branchName)} · 🎧 ${_e(c.cc_agent?.name ?? '—')}</div>
       </div>
       <div class="lg-sum-count">${_e(fuT('logEntriesCount')(knownCount))}</div>

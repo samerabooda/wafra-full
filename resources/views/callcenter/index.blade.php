@@ -438,6 +438,14 @@
             <input type="tel" id="nc-phone" class="form-control" dir="ltr" placeholder="50001234" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'')">
           </div>
         </div>
+        {{-- Client name — placed right after phone per branch managers'
+             request, so the receiving branch sees who they're calling. --}}
+        <div class="form-group">
+          <label class="form-label" id="nc-lbl-client-name">👤 اسم العميل / Client Name</label>
+          <input type="text" id="nc-client-name" class="form-control" placeholder="الاسم الكامل للعميل" maxlength="120" autocomplete="off">
+        </div>
+      </div>
+      <div class="form-row">
         <div class="form-group">
           <label class="form-label" id="nc-lbl-source">📡 كيف تم التعرّف على العميل؟ / Client Source</label>
           <select id="nc-source" class="form-control" onchange="ncSourceChange()">
@@ -943,7 +951,7 @@ function ccRenderAccounts() {
     <tr class="cc-row"${c.cc_status==='cc_pending'?' style="background:rgba(245,168,40,.10);border-right:3px solid #f5a828"':''}>
       <td><span class="cc-id">#${c.id}</span></td>
       <td><strong class="cc-acc">${c.account_number ? esc(c.account_number) : '<span style=\"color:var(--brd2)\">—</span>'}</strong></td>
-      <td style="white-space:nowrap;direction:ltr">${esc(((c.client_country_code? c.client_country_code+' ':'')+(c.client_phone||'')).trim()||'—')}</td>
+      <td style="white-space:nowrap;direction:ltr">${esc(((c.client_country_code? c.client_country_code+' ':'')+(c.client_phone||'')).trim()||'—')}${c.client_name?`<div style="direction:rtl;font-family:'Tajawal',sans-serif;font-size:11px;font-weight:700;color:var(--pri2);margin-top:2px">👤 ${esc(c.client_name)}</div>`:''}</td>
       <td style="white-space:nowrap">${esc(c.month)}</td>
       <td><span class="cc-person mgr">👩‍💼 ${esc(c.cc_manager_name || '—')}</span></td>
       <td>${pill(c.cc_manager_commission)}</td>
@@ -1516,6 +1524,7 @@ async function createCard() {
     notes:             document.getElementById('nc-notes').value.trim()||null,
     client_phone:      phone,
     client_country_code: ccode,
+    client_name:       (document.getElementById('nc-client-name')?.value||'').trim()||null,
     client_source:     source,
     initial_deposit:   parseFloat(document.getElementById('nc-dep').value)||0,
     cc_agent_commission:   parseFloat(document.getElementById('nc-agent-comm').value)||0,
@@ -1531,7 +1540,7 @@ async function createCard() {
     const newId   = r.data?.id;
     window._ccEditId = null;
     closeModal('modal-cc-create');
-    ['nc-ac','nc-notes','nc-phone'].forEach(id => { const el=document.getElementById(id); if(el) el.value=''; });
+    ['nc-ac','nc-notes','nc-phone','nc-client-name'].forEach(id => { const el=document.getElementById(id); if(el) el.value=''; });
     var ns=document.getElementById('nc-source'); if(ns) ns.value='';
     await ccLoadAll();
     // A freshly-created card is saved as a DRAFT — it is NOT sent automatically. The CC manager
@@ -1541,7 +1550,7 @@ async function createCard() {
   } else if (r.duplicate) {
     // Same customer already under follow-up — not an error; inform and close.
     closeModal('modal-cc-create');
-    ['nc-ac','nc-notes','nc-phone'].forEach(id => { const el=document.getElementById(id); if(el) el.value=''; });
+    ['nc-ac','nc-notes','nc-phone','nc-client-name'].forEach(id => { const el=document.getElementById(id); if(el) el.value=''; });
     var ns2=document.getElementById('nc-source'); if(ns2) ns2.value='';
     ccShowAlert('ok', 'ℹ️ ' + r.message);
   } else {
@@ -1553,7 +1562,7 @@ async function createCard() {
 /* ─── New / Edit / Delete a CC card ──────────────────────── */
 function openCcNew(){
   window._ccEditId = null;
-  ['nc-ac','nc-notes','nc-phone','nc-parent','nc-source-other'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+  ['nc-ac','nc-notes','nc-phone','nc-client-name','nc-parent','nc-source-other'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
   ['nc-kind','nc-source'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
   ['nc-dep','nc-mgr-comm','nc-agent-comm'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='0';});
   ncKindChange(); ncSourceChange();
@@ -1573,6 +1582,7 @@ function openCcEdit(id){
   setV('nc-trading', c.trading_type_id);
   setV('nc-notes', c.notes); setV('nc-phone', c.client_phone);
   setV('nc-cc', c.client_country_code || '+965');
+  setV('nc-client-name', c.client_name || '');
   setV('nc-parent', c.parent_account);
   setV('nc-dep', c.initial_deposit||0); setV('nc-mgr-comm', c.cc_manager_commission||0); setV('nc-agent-comm', c.cc_agent_commission||0);
   // client source: a saved value not in the preset list → treat as "Other" + free text

@@ -194,6 +194,7 @@ function cardHtml(c) {
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
           <span class="cc-source-badge">📞 CC</span>
           <strong style="font-size:16px;direction:ltr">📱 ${((c.client_country_code? c.client_country_code+' ':'')+(c.client_phone||'')).trim() || (c.account_number||'—')}</strong>
+          ${c.client_name ? `<strong style="font-size:14px;color:var(--pri2)">👤 ${c.client_name}</strong>` : ''}
           ${c.account_number ? `<span style="font-size:12px;color:var(--mu)">| #${c.account_number}</span>` : ''}
           <span style="color:var(--mu);font-size:13px">${c.month}</span>
           <span style="font-size:11px;color:var(--mu)">${kindLabel}</span>
