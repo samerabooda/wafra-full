@@ -326,18 +326,61 @@ async function loadLeads(view){
 let _outId=null;
 function openOutcome(id){
   _outId=id; const c=_leads.find(x=>x.id===id);
-  // Show phone + client name (if present) on the call-outcome modal title.
-  document.getElementById('out-phone').textContent='📱 '+(c?phoneOf(c):'')+(c&&c.client_name?' · 👤 '+c.client_name:'');
+  // 2.4e: phone on its own line, client name on the next — the single-line
+  // "phone · 👤 name" layout wrapped awkwardly on mobile and read as one
+  // run of text. Separating them makes the identity obvious at a glance.
+  var ph = document.getElementById('out-phone');
+  var nm = document.getElementById('out-name');
+  if (ph) ph.textContent = '📱 ' + (c ? phoneOf(c) : '');
+  if (nm) {
+    if (c && c.client_name) { nm.textContent = '👤 ' + c.client_name; nm.style.display = 'block'; }
+    else                    { nm.textContent = ''; nm.style.display = 'none'; }
+  }
   document.getElementById('out-note').value='';
   document.getElementById('out-err').classList.remove('show');
+  // 2.4e: load the branch's own employees into the picker so the user
+  // can mark who actually made the call. Scoped to the lead's branch.
+  loadOutBrempForBranch(c ? c.branch_id : null, c ? (c.branch_employee_id || '') : '');
   document.getElementById('modal-outcome').style.display='flex';
 }
+
+// 2.4e: load the branch employees into #out-bremp, scoped to this lead's
+// branch (same endpoint the CC form used before 2.4e). Pre-selects the
+// card's current branch_employee_id if any. Keeps the field usable even
+// when the fetch fails (user can still save the outcome without it).
+async function loadOutBrempForBranch(branchId, currentId) {
+  var sel = document.getElementById('out-bremp'); if (!sel) return;
+  if (!branchId) {
+    sel.innerHTML = '<option value="">— غير مُعيّن —</option>';
+    sel.disabled = true; return;
+  }
+  sel.disabled = false;
+  sel.innerHTML = '<option value="">— جارٍ التحميل… —</option>';
+  try {
+    var r = await api('GET', '/employees?slim=1&status=approved&branch_id=' + encodeURIComponent(branchId));
+    var items = (r && r.success && Array.isArray(r.data)) ? r.data : [];
+    sel.innerHTML = '<option value="">— غير مُعيّن —</option>'
+      + items.map(function(e){
+          return '<option value="'+e.id+'">'+String(e.name||'').replace(/[<>]/g,'')+'</option>';
+        }).join('');
+    if (currentId) sel.value = String(currentId);
+  } catch (e) {
+    sel.innerHTML = '<option value="">⚠️ تعذّر التحميل</option>';
+  }
+}
+
 function closeOutcome(){ document.getElementById('modal-outcome').style.display='none'; _outId=null; }
 async function chooseOutcome(label){
   if(!_outId) return;
   const extra=(document.getElementById('out-note').value||'').trim();
   const note=extra?(label+' — '+extra):label;
-  const r=await api('PUT',`/cc/cards/${_outId}/followup`,{note});
+  // 2.4e: include branch_employee_id (optional) so the outcome also updates
+  // the card's assigned branch employee. Empty → leave the current value
+  // alone server-side (handled by followup() ignoring null).
+  const brempRaw = document.getElementById('out-bremp')?.value || '';
+  const payload = {note: note};
+  if (brempRaw) payload.branch_employee_id = parseInt(brempRaw, 10);
+  const r=await api('PUT',`/cc/cards/${_outId}/followup`, payload);
   if(r.success){ closeOutcome(); showAlert('ok', fuT('tossSaved')(label)); loadLeads(); }
   else { const e=document.getElementById('out-err'); e.textContent=(r&&r.message)||fuT('tossErrorSave'); e.classList.add('show'); }
 }

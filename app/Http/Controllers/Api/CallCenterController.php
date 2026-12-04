@@ -860,13 +860,23 @@ class CallCenterController extends Controller
 
         $v = Validator::make($request->all(), [
             'note' => 'required|string|min:2|max:1000',
+            // 2.4e: optional branch-employee assignment set from the outcome
+            // modal (not the CC create form — that was moved per Salah).
+            'branch_employee_id' => 'nullable|integer|exists:employees,id',
         ], [
             'note.required' => 'اكتب ملخص ما تمّ مع العميل.',
         ]);
         if ($v->fails()) return response()->json(['success' => false, 'errors' => $v->errors()], 422);
 
         DB::transaction(function () use ($card, $request) {
-            $card->update(['cc_status' => 'in_progress']);
+            // 2.4e: update branch_employee_id when supplied; omit the key when
+            // null so an outcome recorded without picking an employee doesn't
+            // wipe a previous assignment.
+            $patch = ['cc_status' => 'in_progress'];
+            if ($request->filled('branch_employee_id')) {
+                $patch['branch_employee_id'] = (int) $request->branch_employee_id;
+            }
+            $card->update($patch);
 
             \App\Models\CcFollowup::create([
                 'card_id'   => $card->id,

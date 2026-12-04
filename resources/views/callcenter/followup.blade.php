@@ -212,7 +212,22 @@ html[dir="ltr"] #modal-log.drawer .modal{margin-inline-start:auto}
     <div class="modal-header"><div class="modal-title" id="out-title">📞 نتيجة المكالمة</div><button class="modal-close" onclick="closeOutcome()">✕</button></div>
     <div class="modal-body">
       <div id="out-err" class="alert alert-error"></div>
-      <div id="out-phone" style="font-weight:800;direction:ltr;margin-bottom:12px;color:var(--pri2)"></div>
+      {{-- 2.4e: phone on line 1, name on line 2 (Salah: "اسم العميل على سطر واسمه فى
+           السطر الذى يليه"). Previously a single text line wrapped awkwardly. --}}
+      <div id="out-phone-box" style="margin-bottom:12px;padding:10px 14px;background:rgba(26,173,186,.08);border-radius:10px">
+        <div id="out-phone" style="font-size:20px;font-weight:900;direction:ltr;color:var(--pri2);letter-spacing:.5px"></div>
+        <div id="out-name" style="font-size:16px;font-weight:800;color:var(--tx);margin-top:4px;display:none"></div>
+      </div>
+      {{-- 2.4e: branch-employee assignment moved here from the CC create form — only the
+           branch user who actually makes the call knows who handled it. Optional; scoped
+           to the lead's own branch via ncLoadBrempForBranch(). Updates branch_employee_id
+           on the card alongside the outcome. --}}
+      <div id="out-bremp-wrap" style="margin-bottom:12px">
+        <label style="font-size:12px;font-weight:700;color:var(--mu);margin-bottom:4px;display:block">👥 موظف الفرع الذي أجرى المكالمة <span style="color:var(--mu);font-weight:400">(اختياري)</span></label>
+        <select id="out-bremp" class="form-control">
+          <option value="">— غير مُعيّن —</option>
+        </select>
+      </div>
       <div id="out-pick" class="qo-title" style="font-size:12px;font-weight:700;color:var(--mu);margin-bottom:8px">اختر نتيجة سريعة:</div>
       <div class="qo-modal-row" id="out-qo-row"></div>
       <input id="out-note" class="form-control qo-note" placeholder="ملاحظة إضافية عن المكالمة (اختياري)…">

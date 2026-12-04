@@ -265,6 +265,21 @@ html:not([lang]) .lang-en{display:none !important}
 .kfm-list::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:3px}
 .kfm-note{color:var(--mu);font-size:10px;padding:5px;text-align:center}
 .kfm-act{flex-shrink:0;display:flex;gap:6px;padding-top:7px;border-top:1px solid var(--brd1);margin-top:auto}
+
+/* 2.4e: money inputs (data-money) show the number + its thousand-separator
+   bolder and larger. Salah's feedback: "الفاصلة صغيرة جدا وتشبه النقطة" —
+   with the default 13px, a "," at 13px is a 1–2 pixel glyph easily
+   mistaken for ".". 17px bold + letter-spacing makes both the digits and
+   the separator comfortably readable on screens and prints. Mono font
+   keeps columns of money visually aligned. */
+input[data-money]{
+  font-size:17px;
+  font-weight:700;
+  letter-spacing:.6px;
+  font-family:'JetBrains Mono','Tajawal',monospace;
+  direction:ltr;
+  text-align:start;
+}
 .kfm-ok,.kfm-cl{flex:1;padding:7px;border-radius:7px;border:0;font-weight:800;font-size:11.5px;cursor:pointer}
 .kfm-ok{background:linear-gradient(135deg,#7b68ee,#5f4bc4);color:#fff}
 .kfm-ok:hover{filter:brightness(1.08)}
