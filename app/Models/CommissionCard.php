@@ -42,7 +42,7 @@ class CommissionCard extends Model
         'status', 'notes', 'import_batch_id', 'created_by',
         'client_phone', 'client_country_code', 'client_name', 'client_source',
         // ── Call Center fields ─────────────────────────────────
-        'cc_branch_id', 'cc_agent_id', 'cc_agent_commission',
+        'cc_branch_id', 'cc_agent_id', 'cc_agent_commission', 'branch_employee_id',
         'cc_manager_commission',
         'cc_status', 'cc_rejection_reason',
     ];
@@ -77,6 +77,7 @@ class CommissionCard extends Model
     // ── Call Center relations ──────────────────────────────────
     public function ccBranch(): BelongsTo { return $this->belongsTo(Branch::class, 'cc_branch_id'); }
     public function ccAgent(): BelongsTo  { return $this->belongsTo(Employee::class, 'cc_agent_id'); }
+    public function branchEmployee(): BelongsTo { return $this->belongsTo(Employee::class, 'branch_employee_id'); }
     public function ccNotifications(): HasMany { return $this->hasMany(CcNotification::class, 'card_id'); }
     public function ccFollowups(): HasMany { return $this->hasMany(CcFollowup::class, 'card_id')->latest(); }
 

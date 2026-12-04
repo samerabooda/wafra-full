@@ -138,6 +138,10 @@ class CallCenterController extends Controller
             'client_country_code' => 'nullable|string|max:8',
             'client_name'         => 'nullable|string|max:120',
             'client_source'       => 'nullable|string|max:120',
+            // 2.4d: branch_employee_id — optional assignment of a specific
+            // branch employee to call this lead. nullable + exists ensures a
+            // bogus id is rejected without blocking the common unassigned case.
+            'branch_employee_id'  => 'nullable|integer|exists:employees,id',
             // Safety-net cap: $100/lot catches concatenation / paste-into-wrong-field
             // errors without blocking the $7/lot business cap, which the over-limit
             // panel flags for manual review per Salah's rule.
@@ -244,6 +248,8 @@ class CallCenterController extends Controller
                 'client_country_code' => $request->client_country_code ?: '+965',
                 'client_name'         => $request->client_name,
                 'client_source'       => $request->client_source,
+                'branch_employee_id'  => $request->branch_employee_id, // 2.4d
+
                 'cc_status'           => 'cc_pending',
                 'status'              => 'new_added',
                 'created_by'          => $user->id,
@@ -300,6 +306,7 @@ class CallCenterController extends Controller
             'client_country_code' => 'nullable|string|max:8',
             'client_name'         => 'nullable|string|max:120',
             'client_source'       => 'nullable|string|max:120',
+            'branch_employee_id'  => 'nullable|integer|exists:employees,id', // 2.4d
             'cc_agent_commission'   => 'nullable|numeric|min:0|max:100',
             'cc_manager_commission' => 'nullable|numeric|min:0|max:100',
             'initial_deposit'   => 'nullable|numeric|min:0',
@@ -315,7 +322,7 @@ class CallCenterController extends Controller
 
         $fields = $request->only([
             'account_number','month','month_date','account_type_id','account_status_id',
-            'trading_type_id','account_kind','notes','client_phone','client_country_code','client_name','client_source',
+            'trading_type_id','account_kind','notes','client_phone','client_country_code','client_name','client_source','branch_employee_id',
             'cc_agent_commission','cc_manager_commission','initial_deposit',
         ]);
         $fields['parent_account'] = ($request->account_kind === 'sub')
@@ -978,7 +985,8 @@ class CallCenterController extends Controller
     public function leads(Request $request): JsonResponse
     {
         $user = $request->user();
-        $with = ['ccBranch', 'branch', 'ccAgent', 'latestFollowup.user:id,name'];
+        // 2.4d: branchEmployee shown in a new column next to CC Agent.
+        $with = ['ccBranch', 'branch', 'ccAgent', 'branchEmployee:id,name,branch_id', 'latestFollowup.user:id,name'];
 
         // Scope: branch users see leads to/from their branch; Finance Admin sees all.
         $scope = function ($q) use ($user) {

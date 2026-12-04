@@ -44,7 +44,12 @@ class EmployeeController extends Controller
 
         if ($status = $request->status) $query->where('status', $status);
         if ($role   = $request->role)   $query->where('role', $role);
-        if ($request->branch_id && $user->isFinanceAdmin()) {
+        // 2.4d: branch_id filter now also works for CC staff (and anyone else
+        // not scoped above) so the CC card form can pick the receiving
+        // branch's employees for assignment. Branch managers are already
+        // scoped to their own branch upstream, so an explicit branch_id from
+        // them just re-filters to the same set.
+        if ($request->branch_id) {
             $query->where('branch_id', $request->branch_id);
         }
 

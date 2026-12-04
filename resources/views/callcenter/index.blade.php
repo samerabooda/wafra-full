@@ -418,7 +418,9 @@
         </div>
         <div class="form-group">
           <label class="form-label" id="nc-lbl-branch"></label>
-          <select id="nc-branch" class="form-control"></select>
+          {{-- 2.4d: changing the branch reloads the "branch employee" picker
+               below to that branch's approved employees only. --}}
+          <select id="nc-branch" class="form-control" onchange="ncBranchEmpLoad(this.value)"></select>
         </div>
       </div>
       <div class="form-row">
@@ -429,6 +431,19 @@
         <div class="form-group">
           <label class="form-label">👤 عمولة موظف مركز الاتصال / CC Agent Commission</label>
           <input type="number" id="nc-agent-comm" class="form-control" value="0" min="0" step="0.5" onfocus="this.select()">
+        </div>
+      </div>
+      {{-- 2.4d: optional "branch employee" assignment — who, in the receiving
+           branch, is responsible for calling this customer. Dropdown is scoped
+           to the selected branch via ncBranchEmpLoad() (loaded from
+           /api/employees?branch_id=…&status=approved). Field is نظامي but
+           optional, so the default is "— unassigned —". --}}
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" id="nc-lbl-bremp">👥 موظف الفرع (المسؤول عن المكالمة) / Branch Employee <span style="font-size:10px;color:var(--mu)">(اختياري)</span></label>
+          <select id="nc-bremp" class="form-control">
+            <option value="">— اختر لاحقاً / Unassigned —</option>
+          </select>
         </div>
       </div>
       <div class="form-row">
@@ -1562,6 +1577,8 @@ async function createCard() {
     client_phone:      phone,
     client_country_code: ccode,
     client_name:       (document.getElementById('nc-client-name')?.value||'').trim()||null,
+    // 2.4d: optional branch-employee assignment ("موظف الفرع"). Empty = unassigned.
+    branch_employee_id:(parseInt(document.getElementById('nc-bremp')?.value||'0',10)||null),
     client_source:     source,
     initial_deposit:   window.getMoney('nc-dep'),
     cc_agent_commission:   parseFloat(document.getElementById('nc-agent-comm').value)||0,
@@ -1633,6 +1650,8 @@ function openCcNew(){
   // 2.4d: nc-dep is a money input — reset to formatted "0" so the display stays consistent.
   ['nc-dep','nc-mgr-comm','nc-agent-comm'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='0';});
   var _d=document.getElementById('nc-dep'); if(_d) _d.value=window.fmtMoney(0);
+  // 2.4d: branch-employee picker starts disabled until a branch is picked.
+  window.ncBranchEmpLoad('');
   ncKindChange(); ncSourceChange(); ncCcApplyConstraints();
   const _n=new Date(); ncSetMonth(NC_MONTHS[_n.getMonth()]+' '+_n.getFullYear());
   const err=document.getElementById('nc-err'); if(err) err.classList.remove('show');
@@ -1646,6 +1665,8 @@ function openCcEdit(id){
   const setV=(eid,val)=>{const el=document.getElementById(eid); if(el) el.value=(val==null?'':val);};
   setV('nc-ac', c.account_number); setV('nc-kind', c.account_kind||'new');
   ncSetMonth(c.month || ''); setV('nc-branch', c.branch_id);
+  // 2.4d: reload branch-employee picker for the card's branch, then set it.
+  (async function(){ await window.ncBranchEmpLoad(c.branch_id); setV('nc-bremp', c.branch_employee_id || ''); })();
   setV('nc-agent', c.cc_agent_id); setV('nc-acc-type', c.account_type_id);
   setV('nc-trading', c.trading_type_id);
   setV('nc-notes', c.notes); setV('nc-phone', c.client_phone);
@@ -1723,6 +1744,32 @@ document.addEventListener('DOMContentLoaded', function(){
   var dup=document.getElementById('ccs-acc-new'); if(dup) dup.style.display='none';
   ncBuildCountries();
 });
+
+/* ─── 2.4d: Branch-employee picker ───────────────────────── */
+/* Loads the branch employees into #nc-bremp. Called on branch change and
+   on card-edit open. Empty branch → the picker is reset to "unassigned"
+   and disabled so it's visually obvious that the branch must be chosen
+   first. Keeps the currently-selected id if the branch matches. */
+window.ncBranchEmpLoad = async function(branchId) {
+  const sel = document.getElementById('nc-bremp');
+  if (!sel) return;
+  const prev = sel.value;
+  if (!branchId) {
+    sel.innerHTML = '<option value="">— اختر الفرع أولاً / Pick a branch first —</option>';
+    sel.disabled = true; return;
+  }
+  sel.disabled = false;
+  sel.innerHTML = '<option value="">— جارٍ التحميل… —</option>';
+  try {
+    const r = await api('GET', '/employees?slim=1&status=approved&branch_id=' + encodeURIComponent(branchId));
+    const items = (r && r.success && Array.isArray(r.data)) ? r.data : [];
+    sel.innerHTML = '<option value="">— اختر لاحقاً / Unassigned —</option>'
+      + items.map(e => '<option value="'+e.id+'">'+String(e.name||'').replace(/[<>]/g,'')+'</option>').join('');
+    if (prev && items.some(e => String(e.id) === String(prev))) sel.value = prev;
+  } catch (e) {
+    sel.innerHTML = '<option value="">⚠️ تعذّر التحميل / Load failed —</option>';
+  }
+};
 
 /* ─── Load form options ──────────────────────────────────── */
 async function loadFormOptions() {

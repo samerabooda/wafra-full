@@ -46,6 +46,7 @@ const FUT = {
     catActiveShort:'قيد المتابعة', catOpenedShort:'فتحوا حساب', catDeclinedShort:'رفضوا / لا تتصل',
     emptyActive:'لا يوجد عملاء قيد المتابعة حاليًا', emptyOpened:'لا يوجد عملاء فتحوا حسابًا بعد', emptyDeclined:'لا يوجد عملاء مرفوضون',
     thPhone:'📱 هاتف العميل', thSource:'المصدر', thBranch:'الفرع', thAgent:'موظف CC',
+    thBrEmp:'موظف الفرع', // 2.4d
     thLast:'آخر متابعة', thStatus:'الحالة', thAction:'الإجراء',
     tryN:(n)=>`محاولة ${n}`, notFollowed:'— لم يُتابَع بعد',
     showNoteAria:'عرض الملاحظة', logLeadSum:'ملخص العميل', logEntriesCount:(n)=>`${n} محاولة`,
@@ -93,6 +94,7 @@ const FUT = {
     catActiveShort:'in follow-up', catOpenedShort:'opened account', catDeclinedShort:'declined / do not call',
     emptyActive:'No clients in follow-up right now', emptyOpened:'No clients have opened an account yet', emptyDeclined:'No declined clients',
     thPhone:'📱 Client Phone', thSource:'Source', thBranch:'Branch', thAgent:'CC Agent',
+    thBrEmp:'Branch Employee', // 2.4d
     thLast:'Last Follow-up', thStatus:'Status', thAction:'Action',
     tryN:(n)=>`attempt ${n}`, notFollowed:'— not followed up yet',
     showNoteAria:'Show note', logLeadSum:'Lead summary', logEntriesCount:(n)=>`${n} attempts`,
@@ -235,6 +237,9 @@ function rowHtml(c,n){
     <td>${_e(c.client_source||'—')}</td>
     <td style="font-weight:600">${_e(branchName)}</td>
     <td>${_e(c.cc_agent?.name ?? '—')}</td>
+    ${/* 2.4d: branch-employee column. Shows the assigned branch employee,
+         or "—" when unassigned. Visible to every manager who sees this row. */''}
+    <td>${_e(c.branch_employee?.name ?? '—')}</td>
     <td style="min-width:150px">${follow}</td>
     <td>${statusCell}</td>
     <td><div class="lead-act">${actionCell}</div></td>
@@ -249,11 +254,64 @@ function render(){
     box.innerHTML=`<div style="text-align:center;padding:40px;color:var(--mu)"><div style="font-size:40px">✅</div>${msg}</div>`;
     return;
   }
-  const rows=_leads.map((c,i)=>rowHtml(c,i+1)).join('');
-  box.innerHTML=`<div class="table-scroll"><table class="data-table lead-table"><thead><tr>`
-    +`<th>#</th><th>${fuT('thPhone')}</th><th>${fuT('thSource')}</th><th>${fuT('thBranch')}</th><th>${fuT('thAgent')}</th><th>${fuT('thLast')}</th><th>${fuT('thStatus')}</th><th>${fuT('thAction')}</th>`
-    +`</tr></thead><tbody>${rows}</tbody></table></div>`;
-  return;
+  // 2.4d: per Salah's rule ("دروب ليست وفرز لكل الأعمدة في كل جدول")
+  // the follow-up table now uses the shared KhFilter helper for every
+  // data column. Mount the skeleton once; on subsequent renders the
+  // thead is re-rendered by enableFuFilter() so language changes pick
+  // up fresh fuT() labels, and the body is filled by onRender() with
+  // the filtered+sorted subset.
+  if (!document.getElementById('fu-head') || !document.getElementById('fu-body')) {
+    box.innerHTML = `<div class="table-scroll"><table class="data-table lead-table"><thead><tr id="fu-head"></tr></thead><tbody id="fu-body"></tbody></table></div>`;
+  }
+  enableFuFilter();
+  var inst = window.KhFilter && window.KhFilter._regs && window.KhFilter._regs.fu;
+  if (inst && typeof inst.onRender === 'function') inst.onRender();
+  else renderFuBody(_leads);
+}
+function renderFuBody(rows){
+  const tbody = document.getElementById('fu-body'); if (!tbody) return;
+  tbody.innerHTML = rows.map((c,i) => rowHtml(c, i+1)).join('');
+}
+function enableFuFilter(){
+  if (!window.KhFilter) return;
+  var thead = document.getElementById('fu-head'); if (!thead) return;
+  window.KhFilter.enable({
+    ns: 'fu',
+    thead: thead,
+    source: () => _leads,
+    onRender: () => renderFuBody(window.KhFilter.apply('fu', _leads)),
+    sortKey: '_last',
+    sortDir: 'desc',
+    columns: [
+      {key:'_n',      label:'#',              sortable:false, filterable:false},
+      {key:'_phone',  label:fuT('thPhone'),   sortable:true,  filterable:true,
+       value: r => phoneOf(r), label_of: r => phoneOf(r)},
+      {key:'_source', label:fuT('thSource'),  sortable:true,  filterable:true,
+       value: r => r.client_source || '',
+       label_of: r => r.client_source || '(—)'},
+      {key:'_branch', label:fuT('thBranch'),  sortable:true,  filterable:true,
+       value: r => (fuL()==='en' ? (r.branch?.name_en || r.branch?.name_ar) : (r.branch?.name_ar || r.branch?.name_en)) || '',
+       label_of: r => (fuL()==='en' ? (r.branch?.name_en || r.branch?.name_ar) : (r.branch?.name_ar || r.branch?.name_en)) || '(—)'},
+      {key:'_agent',  label:fuT('thAgent'),   sortable:true,  filterable:true,
+       value: r => (r.cc_agent?.name || r.ccAgent?.name || ''),
+       label_of: r => (r.cc_agent?.name || r.ccAgent?.name || '(—)')},
+      // 2.4d: new column — the branch's own assigned employee.
+      {key:'_bremp',  label:fuT('thBrEmp'),   sortable:true,  filterable:true,
+       value: r => (r.branch_employee?.name || ''),
+       label_of: r => (r.branch_employee?.name || '— غير مُعيّن —')},
+      {key:'_last',   label:fuT('thLast'),    sortable:true,  filterable:false, numeric:true,
+       value: r => { var t = (r.latest_followup && r.latest_followup.created_at) || r.updated_at || r.created_at;
+                     return t ? new Date(String(t).replace(' ','T')).getTime() : 0; }},
+      {key:'_status', label:fuT('thStatus'),  sortable:true,  filterable:true,
+       value: r => r.cc_status || '',
+       label_of: r => statusLabel(r.cc_status||'')},
+      {key:'_act',    label:fuT('thAction'),  sortable:false, filterable:false},
+    ],
+    labels: {asc: fuL()==='en'?'Asc':'تصاعدي', desc: fuL()==='en'?'Desc':'تنازلي',
+             apply: fuL()==='en'?'Apply':'تطبيق', clear: fuL()==='en'?'Clear':'مسح',
+             search: fuL()==='en'?'Search…':'بحث…', all: fuL()==='en'?'Select all':'تحديد الكل',
+             blank: fuL()==='en'?'(blank)':'(فارغ)'},
+  });
 }
 
 async function loadLeads(view){
