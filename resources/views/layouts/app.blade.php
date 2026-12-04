@@ -193,10 +193,17 @@
 // Only values that NEED the server stay inline. Everything else lives in
 // /public/js/app-core.js (cacheable, browser-stored, Cloudflare-stored).
 @php
+  // The user's photo used to live inline here as a base64 data URL — up to
+  // 2.7MB on EVERY page load for an avatar that never changes between saves.
+  // Now the bridge only carries a tiny boolean + a cheap version string;
+  // the binary comes from /api/me/photo with its own private cache + ETag.
   $__cu = [];
   if (auth()->user()) {
-    $__cu = auth()->user()->only('id','name','email','role','branch_id','photo');
-    $__br = auth()->user()->branch;
+    $__u  = auth()->user();
+    $__cu = $__u->only('id','name','email','role','branch_id');
+    $__cu['has_photo'] = !empty($__u->photo);
+    $__cu['photo_v']   = \App\Http\Controllers\Api\ProfileController::photoVersion($__u);
+    $__br = $__u->branch;
     $__cu['branch'] = $__br ? ['id' => $__br->id, 'name_ar' => $__br->name_ar, 'name_en' => $__br->name_en, 'is_call_center' => (bool) ($__br->is_call_center ?? false)] : null;
   }
 @endphp

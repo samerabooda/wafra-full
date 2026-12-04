@@ -535,8 +535,16 @@ function updateUserChip() {
   const avatEl = document.getElementById('sb-avatar');
   const lang = (typeof curLang !== 'undefined' ? curLang : localStorage.getItem('wg_lang')) || 'ar';
   if (avatEl) {
-    if (CURRENT_USER.photo) avatEl.innerHTML = '<img src="'+CURRENT_USER.photo+'" style="width:100%;height:100%;object-fit:cover;border-radius:50%">';
-    else avatEl.textContent = CURRENT_USER.name.charAt(0).toUpperCase();
+    // Photo is no longer inlined in the bridge (it was up to 2.7MB of base64
+    // on every page load). The bridge sends a boolean + a version string; we
+    // build the URL and the browser caches the binary with its own ETag.
+    // ?v= changes whenever the photo is replaced, so there is no stale window.
+    if (CURRENT_USER && CURRENT_USER.has_photo) {
+      const v = encodeURIComponent(CURRENT_USER.photo_v || '');
+      avatEl.innerHTML = '<img src="'+API+'/me/photo?v='+v+'" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">';
+    } else {
+      avatEl.textContent = (CURRENT_USER && CURRENT_USER.name || '?').charAt(0).toUpperCase();
+    }
   }
   if (nameEl) nameEl.textContent = CURRENT_USER.name;
   if (roleEl) {

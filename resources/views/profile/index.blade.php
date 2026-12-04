@@ -106,7 +106,14 @@
       document.getElementById('pf-name').value=d.name||'';
       document.getElementById('pf-email').value=d.email||'';
       document.getElementById('pf-phone').value=d.phone||'';
-      showAvatar(d.name,d.photo);
+      // /api/profile no longer returns the inline photo data URL — only
+      // has_photo + photo_v. Build the fetchable URL from those so the
+      // profile avatar panel renders the current binary served by the
+      // cacheable /api/me/photo endpoint.
+      var _photoUrl = d.has_photo
+        ? (API+'/me/photo?v='+encodeURIComponent(d.photo_v || ''))
+        : null;
+      showAvatar(d.name, _photoUrl);
       // Only the Finance Admin may edit personal info. A branch manager / viewer can change
       // ONLY their profile photo and password — name, email & phone are locked for them.
       if(d.role!=='finance_admin'){
@@ -134,10 +141,25 @@
     rd.onload=function(e){
       var data=e.target.result;
       api('POST','/profile/photo',{photo:data}).then(function(r){
-        if(r&&r.success){showAvatar(val('pf-name'),data);msg('pf-info-msg','ok',t('savedP'));
-          var av=document.getElementById('sb-avatar');if(av)av.innerHTML='<img src="'+data+'" style="width:100%;height:100%;object-fit:cover;border-radius:50%">';
-          if(window.CURRENT_USER)CURRENT_USER.photo=data;if(window.toast)toast(t('savedP'),'success');}
-        else msg('pf-info-msg','err',(r&&r.message)||'Error');
+        if(r&&r.success){
+          // The profile card itself still uses the local data URL for the
+          // preview — no network round-trip needed and the file is already
+          // in hand. The sidebar + the WG bridge switch to the new
+          // /api/me/photo URL carrying the fresh photo_v so other tabs /
+          // pages fetch the updated binary when they reload.
+          showAvatar(val('pf-name'),data);
+          msg('pf-info-msg','ok',t('savedP'));
+          if (window.CURRENT_USER) {
+            CURRENT_USER.has_photo = true;
+            CURRENT_USER.photo_v   = r.photo_v || String(Date.now());
+          }
+          var av=document.getElementById('sb-avatar');
+          if(av){
+            var v = encodeURIComponent((CURRENT_USER && CURRENT_USER.photo_v) || '');
+            av.innerHTML = '<img src="'+API+'/me/photo?v='+v+'" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">';
+          }
+          if(window.toast)toast(t('savedP'),'success');
+        } else msg('pf-info-msg','err',(r&&r.message)||'Error');
       });
     };
     rd.readAsDataURL(f);
@@ -145,9 +167,16 @@
 
   window.pfRemovePhoto=function(){
     api('DELETE','/profile/photo').then(function(r){
-      if(r&&r.success){showAvatar(val('pf-name'),null);msg('pf-info-msg','ok',t('removedP'));
-        var av=document.getElementById('sb-avatar');if(av)av.textContent=(val('pf-name')||'?').charAt(0).toUpperCase();
-        if(window.CURRENT_USER)CURRENT_USER.photo=null;}
+      if(r&&r.success){
+        showAvatar(val('pf-name'),null);
+        msg('pf-info-msg','ok',t('removedP'));
+        var av=document.getElementById('sb-avatar');
+        if(av)av.textContent=(val('pf-name')||'?').charAt(0).toUpperCase();
+        if(window.CURRENT_USER){
+          CURRENT_USER.has_photo = false;
+          CURRENT_USER.photo_v   = null;
+        }
+      }
     });
   };
 

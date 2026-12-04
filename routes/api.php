@@ -52,6 +52,9 @@ Route::middleware(['auth:sanctum', 'active.user', 'force.pwd'])->group(function 
 
     // ── Own profile (any authenticated user) ──────────────────
     Route::get('profile',           [ProfileController::class, 'show']);
+    // Binary avatar for the current user — served with ETag + Cache-Control
+    // private so each session caches its own avatar, bypassing the HTML payload.
+    Route::get('me/photo',          [ProfileController::class, 'mePhoto']);
     Route::put('profile',           [ProfileController::class, 'update']);
     Route::post('profile/photo',    [ProfileController::class, 'photo']);
     Route::delete('profile/photo',  [ProfileController::class, 'removePhoto']);
