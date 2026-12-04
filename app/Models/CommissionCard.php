@@ -4,7 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Database\Eloquent\Relations\{BelongsTo, HasMany};
+use Illuminate\Database\Eloquent\Relations\{BelongsTo, HasMany, HasOne};
 use Illuminate\Support\Facades\Schema;
 
 class CommissionCard extends Model
@@ -79,6 +79,20 @@ class CommissionCard extends Model
     public function ccAgent(): BelongsTo  { return $this->belongsTo(Employee::class, 'cc_agent_id'); }
     public function ccNotifications(): HasMany { return $this->hasMany(CcNotification::class, 'card_id'); }
     public function ccFollowups(): HasMany { return $this->hasMany(CcFollowup::class, 'card_id')->latest(); }
+
+    /**
+     * Latest follow-up for this card — picked via Eloquent's latestOfMany()
+     * so a `with('latestFollowup.user')` eager load is ONE extra query that
+     * groups by card_id + MAX(created_at), instead of pulling every
+     * followup row for every card. The /cc/leads screen only renders the
+     * latest followup in its row cell (outcome chip + 💬 note tooltip +
+     * timestamp); the full history is fetched separately via
+     * /api/cc/cards/{id}/followups when the user opens the log drawer.
+     */
+    public function latestFollowup(): HasOne
+    {
+        return $this->hasOne(CcFollowup::class, 'card_id')->latestOfMany('created_at');
+    }
 
     /** Full client phone for display / identity: "+965 12345678". */
     public function getClientPhoneFullAttribute(): ?string

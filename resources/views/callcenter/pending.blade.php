@@ -385,11 +385,11 @@ function completeFormHtml(c) {
     <div class="form-row">
       <div class="form-group">
         <label class="form-label">${pnd('lblDep')}</label>
-        <input type="number" id="cf-dep-${c.id}" class="form-control" value="0" min="0" onfocus="this.select()">
+        <input type="number" id="cf-dep-${c.id}" class="form-control" value="0" min="0" step="0.01" onfocus="this.select()">
       </div>
       <div class="form-group">
         <label class="form-label">${pnd('lblMon')}</label>
-        <input type="number" id="cf-mon-${c.id}" class="form-control" value="0" min="0" onfocus="this.select()">
+        <input type="number" id="cf-mon-${c.id}" class="form-control" value="0" min="0" step="0.01" onfocus="this.select()">
       </div>
     </div>
 

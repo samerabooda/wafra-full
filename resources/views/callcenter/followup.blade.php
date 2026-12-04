@@ -403,8 +403,13 @@ function renderTabs(){
 // One compact TABLE ROW per lead. The action(s) sit in the last cell; heavier actions
 // (record outcome / open account) open a focused modal so the table stays clean.
 function rowHtml(c,n){
-  const last=(c.cc_followups&&c.cc_followups.length)?c.cc_followups[0]:null;
-  const tries=(c.cc_followups||[]).length;
+  // Server (2.3): /cc/leads now sends ONLY the latest followup (via hasOne
+  // latestOfMany) plus cc_followups_count — not the full history. The full
+  // history is fetched lazily by showLog() via /cc/cards/{id}/followups.
+  // Fallback: if an older build hits this client, read from cc_followups[0]
+  // and cc_followups.length. No visible difference either way.
+  const last  = c.latest_followup || ((c.cc_followups && c.cc_followups.length) ? c.cc_followups[0] : null);
+  const tries = (typeof c.cc_followups_count === 'number') ? c.cc_followups_count : ((c.cc_followups || []).length);
   // Compact cell that does NOT widen the row: outcome chip + a tiny 💬 badge
   // that OPENS the full-width log drawer on click (native `title` attribute
   // gives an OS-level peek of the whole note on hover). This way the row
@@ -524,25 +529,50 @@ async function submitDec(){
   else { const e=document.getElementById('dec-err'); e.textContent=r.message||fuT('tossGeneric'); e.classList.add('show'); }
 }
 
-/* ── Call log ── */
-function showLog(id){
+/* ── Call log ──
+   2.3: the leads list no longer carries the full followup history (perf),
+   so we fetch it on demand from /api/cc/cards/{id}/followups the moment the
+   drawer opens. Summary header is drawn immediately from the card we already
+   have in _leads; the timeline shows a spinner until the fetch returns. */
+async function showLog(id){
   const c=_leads.find(x=>x.id===id); const body=document.getElementById('log-body');
-  const logs=(c&&c.cc_followups)||[];
-  // Summary header — the lead at a glance, so the user doesn't have to close
-  // the drawer and look up who they're reading about.
   const branchName = fuL()==='en'
     ? (c&&c.branch?.name_en || c&&c.branch?.name_ar || '—')
     : (c&&c.branch?.name_ar || c&&c.branch?.name_en || '—');
+  // Count we already know from the row (cc_followups_count); reuse it so the
+  // pill above the timeline is correct before the fetch even completes.
+  const knownCount = (c && typeof c.cc_followups_count === 'number') ? c.cc_followups_count
+                   : ((c && c.cc_followups) ? c.cc_followups.length : 0);
   const summary = c ? `
     <div class="lg-sum">
       <div>
         <div class="lg-sum-phone">📱 ${_e(phoneOf(c))}</div>
         <div class="lg-sum-meta">🏢 ${_e(branchName)} · 🎧 ${_e(c.cc_agent?.name ?? '—')}</div>
       </div>
-      <div class="lg-sum-count">${_e(fuT('logEntriesCount')(logs.length))}</div>
+      <div class="lg-sum-count">${_e(fuT('logEntriesCount')(knownCount))}</div>
     </div>` : '';
-  // Timeline body — each entry is a large card on a vertical rail, with its
-  // own coloured outcome stripe and a big (18px) readable note panel.
+  // Show the drawer immediately with a spinner placeholder.
+  body.innerHTML = summary + '<div class="lg-empty"><div class="lg-empty-icon">⏳</div></div>';
+  var m = document.getElementById('modal-log');
+  m.classList.add('drawer');
+  m.style.display = 'flex';
+  document.addEventListener('keydown', _logEsc);
+
+  // Fetch the full history from the dedicated endpoint — only the drawer
+  // consumer pays for it, and only when it's actually opened.
+  let logs = [];
+  try {
+    const r = await api('GET', `/cc/cards/${id}/followups`);
+    logs = (r && r.data) || r?.followups || [];
+    // Oldest-first comes from the endpoint sometimes; the timeline below is
+    // drawn newest-first with #N numbering, so sort to be safe.
+    logs.sort(function(a,b){
+      var ta = a.created_at ? new Date(a.created_at.replace(' ','T')).getTime() : 0;
+      var tb = b.created_at ? new Date(b.created_at.replace(' ','T')).getTime() : 0;
+      return tb - ta;
+    });
+  } catch(e){ logs = []; }
+
   const timeline = logs.length
     ? `<div class="lg-tl">${logs.map(function(l,i){
         return `<div class="lg-item ${outcomeCls(l.outcome)}">
@@ -561,11 +591,6 @@ function showLog(id){
       }).join('')}</div>`
     : `<div class="lg-empty"><div class="lg-empty-icon">📞</div>${fuT('noLog')}</div>`;
   body.innerHTML = summary + timeline;
-  var m = document.getElementById('modal-log');
-  m.classList.add('drawer');
-  m.style.display = 'flex';
-  // Close on ESC — a drawer-sized view deserves a keyboard shortcut.
-  document.addEventListener('keydown', _logEsc);
 }
 function _logEsc(ev){ if (ev.key === 'Escape') closeLog(); }
 function closeLog(){
@@ -594,7 +619,7 @@ function openFormHtml(id){
       </div>
       <div class="form-group">
         <label class="form-label">${fuT('lblDep')}</label>
-        <input type="number" id="of-dep-${id}" class="form-control" value="0" min="0" step="any" onfocus="this.select()">
+        <input type="number" id="of-dep-${id}" class="form-control" value="0" min="0" step="0.01" onfocus="this.select()">
       </div>
     </div>
     <div class="form-row">
@@ -635,7 +660,7 @@ function openFormHtml(id){
       <div class="form-group"><label class="form-label">${fuT('lblRefC')}</label><input type="number" id="of-refc-${id}" class="form-control" value="0" min="0" step="0.5" onfocus="this.select()"></div>
     </div>
     <div class="form-row">
-      <div class="form-group"><label class="form-label">${fuT('lblMon')}</label><input type="number" id="of-mon-${id}" class="form-control" value="0" min="0" step="any" onfocus="this.select()"></div>
+      <div class="form-group"><label class="form-label">${fuT('lblMon')}</label><input type="number" id="of-mon-${id}" class="form-control" value="0" min="0" step="0.01" onfocus="this.select()"></div>
       <div class="form-group"><label class="form-label">${fuT('lblForex')}</label><input type="number" id="of-forex-${id}" class="form-control" value="0" min="0" step="0.5" onfocus="this.select()"></div>
     </div>
     <div class="form-row">

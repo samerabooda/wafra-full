@@ -944,10 +944,18 @@ class CallCenterController extends Controller
     // ── GET /api/cc/leads — shared "العملاء قيد المتابعة" list ──
     // Visible to the target branch (its leads only), the CC branch (its sent leads),
     // and Finance Admin (all). A lead stays here until it is opened or declined.
+    //
+    // Perf (2.3): the row cell only renders the LATEST followup (outcome chip +
+    // note tooltip + timestamp) and a counter. So we eager-load only the latest
+    // followup via hasOne latestOfMany — one extra query that groups by card_id
+    // and MAX(created_at) — plus a withCount for the attempts chip, instead of
+    // pulling every follow-up row (and its user row) for every one of up to
+    // 1000 cards. The full call log for the drawer comes from the already-
+    // existing /api/cc/cards/{id}/followups endpoint when the user clicks it.
     public function leads(Request $request): JsonResponse
     {
         $user = $request->user();
-        $with = ['ccBranch', 'branch', 'ccAgent', 'ccFollowups.user'];
+        $with = ['ccBranch', 'branch', 'ccAgent', 'latestFollowup.user:id,name'];
 
         // Scope: branch users see leads to/from their branch; Finance Admin sees all.
         $scope = function ($q) use ($user) {
@@ -977,7 +985,7 @@ class CallCenterController extends Controller
                   : ($view === 'declined' ? ['declined']
                   : ['branch_pending', 'accepted', 'in_progress']);
 
-        $query = $scope(CommissionCard::with($with))->whereIn('cc_status', $statuses);
+        $query = $scope(CommissionCard::with($with))->withCount('ccFollowups')->whereIn('cc_status', $statuses);
 
         // Active view: ONE row per phone (latest card) — never show the same customer twice.
         if ($view === 'active') {

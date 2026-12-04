@@ -504,7 +504,11 @@ class CommissionCardController extends Controller
         // try/catch wraps everything with an inline-fallback: if the cache
         // store is unreachable the method still returns correct data,
         // just without the speedup.
-        $scopeKey = $user->isScopedToBranch() ? 'b'.$user->branch_id
+        // branchScopeId() returns -1 when a scoped user has no branch_id assigned;
+        // the base query filters on that same -1, so using it in the cache key
+        // keeps the key consistent with the query (empty "b" was indistinguishable
+        // from "b0" / "b<empty>" and was a subtle future foot-gun).
+        $scopeKey = $user->isScopedToBranch() ? 'b'.$user->branchScopeId()
                   : (($user->isFinanceAdmin() && $request->branch_id) ? 'fb'.(int)$request->branch_id : 'all');
         $filterSig = md5(json_encode([$request->month_from, $request->month_to]));
         $ver       = null;
