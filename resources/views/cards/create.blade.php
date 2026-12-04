@@ -317,11 +317,11 @@
         <div class="crt-cmp">
           <div class="form-group">
             <label class="form-label" id="crt-lbl-dep">إيداع فتح الحساب</label>
-            <input type="number" id="f-dep" class="form-control" value="0" min="0" onfocus="this.select()">
+            <input type="number" id="f-dep" class="form-control" value="0" min="0" step="0.01" onfocus="this.select()">
           </div>
           <div class="form-group">
             <label class="form-label" id="crt-lbl-mon">الإيداع الشهري المتوقع</label>
-            <input type="number" id="f-mon" class="form-control" value="0" min="0" onfocus="this.select()">
+            <input type="number" id="f-mon" class="form-control" value="0" min="0" step="0.01" onfocus="this.select()">
           </div>
           <div class="form-group">
             <label class="form-label">Forex</label>

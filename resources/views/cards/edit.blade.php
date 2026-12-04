@@ -135,11 +135,11 @@
     <div class="form-row">
       <div class="form-group">
         <label class="form-label" id="edt-lbl-dep">إيداع فتح الحساب</label>
-        <input type="number" id="ec-dep" class="form-control" min="0" onfocus="this.select()">
+        <input type="number" id="ec-dep" class="form-control" min="0" step="0.01" onfocus="this.select()">
       </div>
       <div class="form-group">
         <label class="form-label" id="edt-lbl-mon">الإيداع الشهري المتوقع</label>
-        <input type="number" id="ec-mon" class="form-control" min="0" onfocus="this.select()">
+        <input type="number" id="ec-mon" class="form-control" min="0" step="0.01" onfocus="this.select()">
       </div>
     </div>
     <div class="form-group">
