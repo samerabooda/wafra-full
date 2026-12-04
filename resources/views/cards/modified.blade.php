@@ -30,8 +30,14 @@
   </div>
   <div class="table-scroll">
     <table class="data-table">
+      {{-- 2.4d: the header row is populated by KhFilter (see push script
+           below). Static <th>s remain for progressive-enhancement so the
+           table reads sensibly even if JS fails, with the id attributes
+           kept so modApplyLang's label updates continue to work on first
+           paint. KhFilter re-draws this row with sort/filter chevrons on
+           every render. --}}
       <thead>
-        <tr>
+        <tr id="mod-head-tr">
           <th id="mod-th-br">الفرع</th>
           <th id="mod-th-mo">شهر التعديل</th>
           <th id="mod-th-ac">رقم الحساب</th>
@@ -54,9 +60,14 @@
           };
         @endphp
         @forelse(($mods ?? []) as $m)
+          {{-- 2.4d: data-ac, data-om added so the per-column KhFilter can
+               sort/filter on account number + opening month without having
+               to parse the inner HTML. --}}
           <tr class="row-modified mod-row"
               data-branch="{{ $m->branch_ar ?: ($m->branch_en ?: '') }}"
               data-month="{{ $m->mod_month }}"
+              data-ac="{{ $m->account_number ?: '' }}"
+              data-om="{{ $m->month ?: '' }}"
               data-reason="{{ $m->reason ?: '' }}"
               data-s="{{ strtolower(($m->account_number ?? '').' '.(($m->branch_ar ?? '')).' '.($m->reason ?? '')) }}">
             <td><span class="rc-pill" style="white-space:nowrap">🏢 {{ $m->branch_ar ?: ($m->branch_en ?: '—') }}</span></td>
@@ -176,6 +187,106 @@ function clearModFilters(){
   _mfPopulate('mf-month','data-month');
   _mfPopulate('mf-reason','data-reason');
 })();
+
+/* ── 2.4d: KhFilter wiring ──────────────────────────────────────────
+   Salah asked for per-column sort/filter on the Modified Accounts
+   screen. The rows are rendered server-side (so we can't just swap
+   the renderer the way page-cc-followup does); instead we snapshot
+   each <tr>'s outerHTML + its searchable fields once, hand that
+   snapshot to KhFilter as `source()`, and let KhFilter's onRender
+   rebuild the <tbody> with the filtered + sorted rows' HTML.
+
+   The existing top-bar dropdowns (#mf-branch/#mf-month/#mf-reason)
+   and search box (#mod-search) still work — they're folded into the
+   source() baseline as a pre-filter, so KhFilter operates on their
+   already-narrowed set. Nothing in applyModFilters() or the export
+   needs to change. */
+var _MOD_ROWS = []; // snapshot {_html, branch, mod_month, ac, om, reason, s}
+(function snapshotModRows(){
+  var trs = document.querySelectorAll('#mod-tbody .mod-row');
+  _MOD_ROWS = Array.prototype.map.call(trs, function(tr){
+    return {
+      _html:    tr.outerHTML,
+      branch:   tr.getAttribute('data-branch')   || '',
+      mod_month:tr.getAttribute('data-month')    || '',
+      ac:       tr.getAttribute('data-ac')       || '',
+      om:       tr.getAttribute('data-om')       || '',
+      reason:   tr.getAttribute('data-reason')   || '',
+      s:        tr.getAttribute('data-s')        || ''
+    };
+  });
+})();
+
+function _modBaseFiltered(){
+  // Mirror applyModFilters(): branch/month/reason selects + free-text search.
+  var b  = _mfVal('mf-branch'), mo = _mfVal('mf-month'), re = _mfVal('mf-reason');
+  var q  = (_mfVal('mod-search')||'').toLowerCase().trim();
+  return _MOD_ROWS.filter(function(r){
+    return (!b  || r.branch    === b)
+        && (!mo || r.mod_month === mo)
+        && (!re || r.reason    === re)
+        && (!q  || r.s.indexOf(q) >= 0);
+  });
+}
+
+function renderModBody(rows){
+  var tbody = document.getElementById('mod-tbody'); if (!tbody) return;
+  if (!rows.length) {
+    tbody.innerHTML = '<tr id="mod-empty-row"><td colspan="7" style="text-align:center;padding:40px;color:var(--mu)" id="mod-empty-txt">' + _mt('empty') + '</td></tr>';
+  } else {
+    tbody.innerHTML = rows.map(function(r){ return r._html; }).join('');
+  }
+  var cnt = document.getElementById('mod-result-count');
+  if (cnt) cnt.textContent = rows.length + ' / ' + _MOD_ROWS.length;
+}
+
+function enableModFilter(){
+  if (!window.KhFilter) { renderModBody(_modBaseFiltered()); return; }
+  var thead = document.getElementById('mod-head-tr'); if (!thead) return;
+  var isEn = modL() === 'en';
+  window.KhFilter.enable({
+    ns: 'mod',
+    thead: thead,
+    source: _modBaseFiltered,
+    onRender: function(){ renderModBody(window.KhFilter.apply('mod', _modBaseFiltered())); },
+    sortKey: 'mod_month',
+    sortDir: 'desc',
+    columns: [
+      {key:'branch',    label:_mt('thBr'), sortable:true, filterable:true},
+      {key:'mod_month', label:_mt('thMo'), sortable:true, filterable:true},
+      {key:'ac',        label:_mt('thAc'), sortable:true, filterable:true},
+      {key:'om',        label:_mt('thOm'), sortable:true, filterable:true},
+      // Before/After cells hold complex per-change HTML — sort/filter would
+      // confuse more than help, so they stay as plain headers.
+      {key:'_bf',       label:_mt('thBf'), sortable:false, filterable:false},
+      {key:'reason',    label:_mt('thRs'), sortable:true, filterable:true},
+      {key:'_af',       label:_mt('thAf'), sortable:false, filterable:false},
+    ],
+    labels: {asc: isEn?'Asc':'تصاعدي', desc: isEn?'Desc':'تنازلي',
+             apply: isEn?'Apply':'تطبيق', clear: isEn?'Clear':'مسح',
+             search: isEn?'Search…':'بحث…', all: isEn?'Select all':'تحديد الكل',
+             blank: isEn?'(blank)':'(فارغ)'},
+  });
+}
+
+// Wrap applyModFilters so the top-bar selects re-drive KhFilter's onRender.
+var _origApplyModFilters = applyModFilters;
+window.applyModFilters = function(){
+  var inst = window.KhFilter && window.KhFilter._regs && window.KhFilter._regs.mod;
+  if (inst && typeof inst.onRender === 'function') inst.onRender();
+  else _origApplyModFilters();
+};
+// And re-enable (re-draws the thead) when the language changes.
+var _modOrigApplyLangForFilter = window.applyLang;
+window.applyLang = function(l){ if (_modOrigApplyLangForFilter) _modOrigApplyLangForFilter(l);
+  try { enableModFilter(); } catch(e) { console.warn(e); } };
+
+// Boot.
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', enableModFilter);
+} else {
+  enableModFilter();
+}
 
 // Export the visible rows to Excel (reads straight from the table DOM).
 function exportModExcel(){
